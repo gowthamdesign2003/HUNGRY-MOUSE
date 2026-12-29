@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.env*
+.DS_Store
+.venv/
+__pycache__/
+ml/data/
+*.wav
+.build/
+next-env.d.ts
+*-test.png
