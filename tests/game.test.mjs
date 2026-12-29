@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initial, step, ray } from "../game/kitchen.ts";
+import { initial, step, ray, advance } from "../game/kitchen.ts";
 import { features, match } from "../voice/listener.ts";
 const idle = { x: 0, y: 0 };
 function walk(s, x, y) {
@@ -78,4 +78,55 @@ test("sustained line of sight causes failure and freezes the round", () => {
   const end = s.elapsed;
   step(s, idle, false, 0, 0.05);
   assert.equal(s.elapsed, end);
+});
+test("spoken directions stop after a short step at different frame rates", () => {
+  for (const fps of [20, 30, 60, 120]) {
+    const s = initial();
+    for (const x of [1, -1]) {
+      const input = {
+        dir: { x, y: 0 },
+        voice: { remaining: null, sprint: false },
+        noise: 0,
+        paused: false,
+        run: false,
+      };
+      for (let i = 0; i < fps; i++) advance(s, input, 1 / fps);
+      assert.ok(Math.abs(s.mouse.x - (x === 1 ? 134 : 80)) < 0.001);
+      assert.equal(input.voice, undefined);
+      assert.deepEqual(input.dir, idle);
+    }
+  }
+});
+test("one Up collects the starting wedge and rests beside it", () => {
+  const s = initial();
+  const input = {
+    dir: { x: 0, y: -1 },
+    voice: { remaining: null, sprint: false },
+    noise: 0,
+    paused: false,
+    run: false,
+  };
+  for (let i = 0; i < 120; i++) advance(s, input, 1 / 60);
+  assert.equal(s.picked.size, 1);
+  assert.equal(s.mouse.y, 331);
+  assert.deepEqual(input.dir, idle);
+});
+test("a sprint is bounded and cabinet collisions end voice steps", () => {
+  const s = initial();
+  const input = {
+    dir: { x: 1, y: 0 },
+    voice: { remaining: null, sprint: true },
+    noise: 0,
+    paused: false,
+    run: false,
+  };
+  for (let i = 0; i < 90; i++) advance(s, input, 1 / 60);
+  assert.ok(Math.abs(s.mouse.x - 242) < 0.001);
+  assert.deepEqual(input.dir, idle);
+  s.mouse = { x: 132, y: 300 };
+  input.dir = { x: 1, y: 0 };
+  input.voice = { remaining: null, sprint: true };
+  for (let i = 0; i < 10; i++) advance(s, input, 1 / 60);
+  assert.ok(s.mouse.x <= 137);
+  assert.deepEqual(input.dir, idle);
 });

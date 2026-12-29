@@ -11,11 +11,11 @@ Collect all ten wedges, then approach the hole at the top right. Stay clear of t
 | Action | Keyboard | Touch | Voice |
 | --- | --- | --- | --- |
 | Move | Arrows or WASD | Hold a direction | Up, Down, Left, Right |
-| Sprint | Hold Shift | Hold footprints while moving | Run enables sprint |
+| Sprint | Hold Shift | Hold footprints while moving | Say Run before a direction for one longer step |
 | Stop | Release keys | Release direction | Stop clears movement and sprint |
 | Pause | Escape | Pause button | Use pause button |
 
-Tap the crossed-out mic, grant permission, then wait for the first prompt while the game measures background noise. Say each prompted word once with a short silence between words. Watch the input meter. If a word stalls, tap **Record word** and say it once within 1.5 seconds. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Directions persist until changed or stopped. For manual override use the keys or tap a direction. Toggle the mic off and on to recalibrate. Running close to the cat and loud sounds while the mic is active can raise alert even outside its sight cone.
+Tap the crossed-out mic, grant permission, then wait for the first prompt while the game measures background noise. Say each prompted word once with a short silence between words. Watch the input meter. If a word stalls, tap **Record word** and say it once within 1.5 seconds. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Each spoken direction moves one short step and stops automatically. Repeat it to keep moving. If a wedge is close and straight ahead, the mouse goes to it. Try saying Up once from the starting position. Say Run and then a direction for a single longer step. Stop cancels a step or a pending sprint. For manual override use the keys or tap a direction. Toggle the mic off and on to recalibrate. Running close to the cat and loud sounds while the mic is active can raise alert even outside its sight cone.
 
 ## Implementation
 

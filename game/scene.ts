@@ -1,12 +1,15 @@
 import * as Phaser from "phaser";
-import { initial, kitchen, ray, step, type Point, type Round } from "./kitchen";
+import {
+  initial,
+  kitchen,
+  ray,
+  advance,
+  type Controls,
+  type Point,
+  type Round,
+} from "./kitchen";
 
-export type Controls = {
-  paused: boolean;
-  dir: Point;
-  run: boolean;
-  noise: number;
-};
+export type { Controls } from "./kitchen";
 export type Status = Pick<Round, "hidden" | "result" | "stars" | "spotted"> & {
   count: number;
   time: number;
@@ -91,7 +94,7 @@ export function mount(
       this.events.on("update", (_: number, ms: number) => {
         if (input.paused || s.result) return;
         const old = { ...s.mouse };
-        step(s, input.dir, input.run, input.noise, Math.min(0.05, ms / 1000));
+        advance(s, input, Math.min(0.05, ms / 1000));
         const c = s.cat;
         cone
           .clear()

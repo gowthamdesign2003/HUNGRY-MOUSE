@@ -89,7 +89,16 @@ export default function Home() {
     o.start();
     o.stop(a.currentTime + 0.21);
   }
+  const nextRun = useRef(false);
+  function cancelVoice() {
+    nextRun.current = false;
+    if (control.current.voice) {
+      control.current.voice = undefined;
+      control.current.dir = vectors.Stop;
+    }
+  }
   function stop() {
+    cancelVoice();
     control.current.dir = vectors.Stop;
     control.current.run = false;
     held.current.clear();
@@ -117,11 +126,18 @@ export default function Home() {
     const input = control.current;
     if (input.paused) return;
     say(c);
-    if (c === "Run") input.run = true;
-    else {
-      input.dir = vectors[c];
-      if (c === "Stop") input.run = false;
+    if (c === "Stop") {
+      stop();
+      return;
     }
+    if (c === "Run") {
+      nextRun.current = true;
+      return;
+    }
+    input.run = false;
+    input.dir = vectors[c];
+    input.voice = { remaining: null, sprint: nextRun.current };
+    nextRun.current = false;
   }
   async function connect() {
     if (mic === 6) {
@@ -209,6 +225,7 @@ export default function Home() {
       if (!name && e.key !== "Shift") return;
       e.preventDefault();
       if (control.current.paused) return;
+      cancelVoice();
       const active = held.current;
       if (e.type === "keydown") active.add(e.code);
       else active.delete(e.code);
@@ -335,7 +352,7 @@ export default function Home() {
               ) : hud.count === 10 ? (
                 "Escape ↗"
               ) : mic === 6 ? (
-                word || "Listening"
+                word || "Say a direction"
               ) : (
                 "Midnight Kitchen"
               )}
@@ -362,6 +379,7 @@ export default function Home() {
                 key={d}
                 aria-label={d}
                 onPointerDown={(e) => {
+                  cancelVoice();
                   e.currentTarget.setPointerCapture(e.pointerId);
                   if (i === 4) control.current.run = true;
                   else control.current.dir = vectors[d];
@@ -412,9 +430,11 @@ export default function Home() {
                   teal mats to hide.
                 </p>
                 <p>
-                  Tap the mic to teach six commands. Say a direction to move,
-                  Run to speed up and Stop to stand still. Running and loud
-                  sounds can alert the cat.
+                  Tap the mic to teach six commands. Each direction moves one
+                  step and stops automatically. Nearby cheese straight ahead is
+                  collected for you. Say Run before a direction for one longer
+                  step, or Stop to cancel. Running and loud sounds can alert the
+                  cat.
                 </p>
                 <p className="text-amber-200">
                   ★ Escape　★ Stay unseen and quiet　★ Finish in 60s

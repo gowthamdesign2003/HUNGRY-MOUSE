@@ -123,3 +123,48 @@ export function step(
     s.stars = 1 + Number(!s.spotted) + Number(s.elapsed <= 60);
   }
 }
+
+// Voice movement has a distance budget so recognition latency never determines
+// where the mouse stops. A fresh command replaces any unfinished step.
+export type VoiceMove = { remaining: number | null; sprint: boolean };
+export type Controls = {
+  paused: boolean;
+  dir: Point;
+  run: boolean;
+  noise: number;
+  voice?: VoiceMove;
+};
+export function advance(s: Round, input: Controls, dt: number) {
+  if (input.paused || s.result) return;
+  const move = input.voice;
+  if (!move) {
+    step(s, input.dir, input.run, input.noise, dt);
+    return;
+  }
+  const { x, y } = input.dir;
+  if (move.remaining === null) {
+    // Extend a short step only for an uncollected wedge in the same lane.
+    let nearest = Infinity;
+    kitchen.cheese.forEach(([cx, cy], i) => {
+      const dx = cx - s.mouse.x,
+        dy = cy - s.mouse.y;
+      const ahead = dx * x + dy * y;
+      const across = Math.abs(dx * y - dy * x);
+      if (!s.picked.has(i) && ahead > 0 && across <= 28)
+        nearest = Math.min(nearest, ahead);
+    });
+    move.remaining =
+      nearest <= (move.sprint ? 162 : 136) ? nearest : move.sprint ? 162 : 54;
+  }
+  const before = { ...s.mouse };
+  const stride = (move.sprint ? 222 : 138) * dt;
+  const scale = Math.min(1, move.remaining / stride);
+  step(s, { x: x * scale, y: y * scale }, move.sprint, input.noise, dt);
+  const traveled = Math.hypot(s.mouse.x - before.x, s.mouse.y - before.y);
+  move.remaining -= traveled;
+  if (move.remaining < 0.001 || traveled < 0.001) {
+    input.voice = undefined;
+    input.dir = { x: 0, y: 0 };
+    input.run = false;
+  }
+}
