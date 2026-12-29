@@ -42,7 +42,7 @@ export async function listen(
       "Open this game in a browser on localhost or HTTPS with microphone access.",
     );
   // Start audio from the button gesture before the permission dialog can take focus.
-  const ctx = new AudioContext();
+  const ctx = new AudioContext({ latencyHint: "interactive" });
   let stream: MediaStream | undefined;
   const close = () => {
     stream?.getTracks().forEach((t) => t.stop());
@@ -70,6 +70,11 @@ export async function listen(
     const bin = fft.fftSize / ctx.sampleRate;
     const templates: number[][] = profile ?? [];
     const warmup: number[] = [];
+    // Keep the same FFT window and normalized templates for saved profiles.
+    const pollMs = 10;
+    const endSilenceMs = 80;
+    const maxFrames = 1500 / pollMs;
+    const warmupFrames = 400 / pollMs;
     let floor = 0.0003,
       frames: { rms: number; bands: number[] }[] = [],
       silence = 0,
@@ -117,10 +122,13 @@ export async function listen(
         hint("Audio paused. Tap Record word to resume.");
         return;
       }
-      if (warmup.length < 20 && !manualEnd) {
+      if (warmup.length < warmupFrames && !manualEnd) {
         warmup.push(rms);
-        if (warmup.length === 20) {
-          floor = Math.max(0.0001, warmup.sort((a, b) => a - b)[9]);
+        if (warmup.length === warmupFrames) {
+          floor = Math.max(
+            0.0001,
+            warmup.sort((a, b) => a - b)[warmupFrames / 2 - 1],
+          );
           progress(classify ? 6 : templates.length);
           prompt();
         }
@@ -145,7 +153,8 @@ export async function listen(
         frames.push({ rms, bands: bands.map((v) => v / norm) });
       } else {
         silence++;
-        floor = Math.max(0.0001, 0.97 * floor + 0.03 * rms);
+        if (!frames.length)
+          floor = Math.max(0.0001, 0.985 * floor + 0.015 * rms);
         if (!frames.length && now - last > 3600) {
           hint(
             rms < 0.00002
@@ -158,23 +167,26 @@ export async function listen(
       if (
         manualEnd
           ? now < manualEnd
-          : !frames.length || (silence < 7 && frames.length < 75)
+          : !frames.length ||
+            (silence * pollMs < endSilenceMs && frames.length < maxFrames)
       )
         return;
       const peak = Math.max(...frames.map((f) => f.rms));
       const min = Math.max(0.00008, peak * 0.06, manualEnd ? 0 : gate);
       const sample = frames.filter((f) => f.rms >= min).map((f) => f.bands);
       const recording = !!manualEnd;
-      const sustained = !manualEnd && frames.length >= 75;
+      const sustained = !manualEnd && frames.length >= maxFrames;
       if (sustained)
         floor = Math.max(
           floor,
-          frames.map((f) => f.rms).sort((a, b) => a - b)[25],
+          frames.map((f) => f.rms).sort((a, b) => a - b)[
+            Math.floor(maxFrames / 3)
+          ],
         );
       reset();
       if (
         sustained ||
-        sample.length < 3 ||
+        sample.length * pollMs < 50 ||
         (recording && peak < Math.max(0.00015, floor * 1.5))
       ) {
         hint(
@@ -187,7 +199,7 @@ export async function listen(
         return;
       }
       const x = features(sample);
-      until = now + 150;
+
       hint("Listening…");
       if (classify)
         void classify(x).then((c) => {
@@ -202,7 +214,7 @@ export async function listen(
         if (c) onWord(c);
         else hint("Try again");
       }
-    }, 20);
+    }, pollMs);
     return {
       manual,
       confirm,

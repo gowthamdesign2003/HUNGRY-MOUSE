@@ -19,11 +19,17 @@ export async function setupAudio(page) {
           words.push({ start: t, end: t });
         words.at(-1).end = t;
       }
+      const ends = [];
       window.speak = (i) => {
         const word = words[i];
         const source = ctx.createBufferSource();
         source.buffer = data;
         source.connect(dest);
+        if (i >= 6) {
+          ends.push(ctx.currentTime + 0.26 + word.end - word.start);
+          window.endOfWord = (index = 0) =>
+            Math.round((ctx.currentTime - ends[index]) * 1000);
+        }
         source.start(
           ctx.currentTime + 0.22,
           word.start - 0.04,
