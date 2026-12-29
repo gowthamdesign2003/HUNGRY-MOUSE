@@ -5,7 +5,7 @@ export const metadata = {
   manifest: "/manifest.webmanifest",
   title: "Hungry Mouse",
   description:
-    "Sneak through the midnight kitchen and steal ten pieces of cheese.",
+    "Sneak through the midnight house and steal ten pieces of cheese.",
   icons: { icon: "/icon.png" },
 };
 export const viewport = { themeColor: "#0b112c" };

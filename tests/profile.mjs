@@ -1,9 +1,15 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { setupAudio, train } from "./speech.mjs";
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  args: [
+    ...(process.platform === "darwin"
+      ? ["--enable-gpu", "--use-angle=metal"]
+      : ["--enable-unsafe-swiftshader"]),
+  ],
+});
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport: { width: 720, height: 480 } });
   page.setDefaultTimeout(15000);
   page.on("pageerror", console.error);
   const click = (name) =>
@@ -22,7 +28,7 @@ try {
   await click("Play");
   await page.getByRole("button", { name: "Disable voice" }).waitFor();
   await page.evaluate(() => window.speak(6));
-  await page.getByText("1 / 10").waitFor({ timeout: 5000 });
+  await page.getByText("1 / 10").waitFor({ timeout: 20000 });
   await click("Pause");
   await click("Menu");
   await click("Voice on");

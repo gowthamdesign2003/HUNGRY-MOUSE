@@ -17,8 +17,13 @@ import {
   ChevronUp,
   Footprints,
   Timer,
+  Plus,
+  Minus,
 } from "lucide-react";
-import type { Controls, Status } from "../game/scene";
+import dynamic from "next/dynamic";
+import type { Controls, Status } from "../game/house";
+const Stage = dynamic(() => import("../game/scene"), { ssr: false });
+const MapView = dynamic(() => import("../game/map"), { ssr: false });
 import {
   commands,
   listen,
@@ -44,6 +49,10 @@ const keys: Record<string, string> = {
   ArrowRight: "Right",
 };
 const blank: Status = {
+  room: "Hall",
+  x: 0,
+  z: 7,
+  mask: 0,
   count: 0,
   time: 0,
   hidden: false,
@@ -96,8 +105,8 @@ export default function Home() {
     [mic, record] = useState(-1),
     [word, say] = useState(""),
     [ready, loaded] = useState(false);
-  const screen = useRef<HTMLDivElement>(null),
-    audio = useRef<AudioContext | null>(null),
+  const [zoom, focus] = useState(11);
+  const audio = useRef<AudioContext | null>(null),
     listener = useRef<Session | null>(null),
     meter = useRef<HTMLMeterElement>(null);
   const [hint, feedback] = useState(""),
@@ -274,15 +283,11 @@ export default function Home() {
   }, [frozen]);
   useEffect(() => {
     if (!round) return;
-    let dead = false,
-      destroy: (() => void) | undefined;
-    import("../game/scene").then(({ mount }) => {
-      if (!dead)
-        destroy = mount(screen.current!, control.current, (s) => {
-          loaded(true);
-          set(s);
-        });
-    });
+    function zoomKey(e: KeyboardEvent) {
+      if (e.key === "+" || e.key === "=") focus((v) => Math.max(7, v - 2));
+      if (e.key === "-") focus((v) => Math.min(25, v + 2));
+    }
+    window.addEventListener("keydown", zoomKey);
     function key(e: KeyboardEvent) {
       if (e.key === "Escape" && e.type === "keydown" && !e.repeat) {
         pause((p) => !p);
@@ -321,8 +326,7 @@ export default function Home() {
     window.addEventListener("keydown", key);
     window.addEventListener("keyup", key);
     return () => {
-      dead = true;
-      destroy?.();
+      window.removeEventListener("keydown", zoomKey);
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
       window.removeEventListener("blur", blur);
@@ -413,8 +417,44 @@ export default function Home() {
         </section>
       ) : (
         <section className="game">
-          <div ref={screen} className="absolute inset-0" />
-          {!ready && <div className="loading">Sneaking into the kitchen…</div>}
+          <div
+            className="absolute inset-0 world"
+            onWheel={(e) =>
+              focus((z) => Math.max(7, Math.min(25, z + Math.sign(e.deltaY))))
+            }
+          >
+            <Stage
+              frozen={frozen && ready}
+              key={round}
+              input={control.current}
+              zoom={zoom}
+              report={(s) => {
+                loaded(true);
+                set(s);
+              }}
+            />
+          </div>
+          <div className="atlas">
+            <MapView hud={hud} />
+            <div>{hud.room}</div>
+          </div>
+          <div className="zoom">
+            <button
+              className="orb"
+              aria-label="Zoom in"
+              onClick={() => focus((z) => Math.max(7, z - 2))}
+            >
+              <Plus />
+            </button>
+            <button
+              className="orb"
+              aria-label="Zoom out"
+              onClick={() => focus((z) => Math.min(25, z + 2))}
+            >
+              <Minus />
+            </button>
+          </div>
+          {!ready && <div className="loading">Sneaking into the house…</div>}
           <div className="hud">
             <div className="pill">
               <i className="cheese" />
@@ -425,16 +465,21 @@ export default function Home() {
               {hud.time}s
             </div>
             <div className="status">
-              {hud.alert ? (
-                <strong>Alert {hud.alert}%</strong>
-              ) : hud.hidden ? (
-                "Hidden"
-              ) : hud.count === 10 ? (
-                "Escape ↗"
-              ) : mic === 6 ? (
-                word || "Say a direction"
+              {mic === 6 ? (
+                <span className="recognized">{word || "Say a direction"}</span>
               ) : (
-                "Midnight Kitchen"
+                "Midnight House"
+              )}
+              {(hud.alert > 0 || hud.hidden || hud.count === 10) && (
+                <div className="notice">
+                  {hud.alert ? (
+                    <strong>Alert {hud.alert}%</strong>
+                  ) : hud.hidden ? (
+                    "Hidden"
+                  ) : (
+                    "Garden gate ↑"
+                  )}
+                </div>
               )}
             </div>
             <button
@@ -552,13 +597,14 @@ export default function Home() {
                 </button>
                 <h2>How to play</h2>
                 <p>
-                  Grab all 10 cheese wedges and escape through the hole at the
-                  top right.
+                  Collect 10 glowing wedges across the house and garden. Escape
+                  through the garden gate at the top of the map. Scroll or use +
+                  and − to zoom.
                 </p>
                 <p>
                   Move with WASD, arrow keys or touch. Hold Shift or the
-                  footsteps button to run. Avoid the cat’s gaze and step onto
-                  teal mats to hide.
+                  footsteps button to run. Avoid orange sight cones, guards and
+                  red spikes. Hide on leafy teal circles.
                 </p>
                 <p>
                   Choose Voice setup on the home screen to teach six commands.
@@ -568,7 +614,7 @@ export default function Home() {
                   loud sounds can alert the cat.
                 </p>
                 <p className="text-amber-200">
-                  ★ Escape　★ Stay unseen and quiet　★ Finish in 60s
+                  ★ Escape　★ Stay unseen and quiet　★ Finish in 3 minutes
                 </p>
               </>
             ) : calibrating || mic === -2 ? (

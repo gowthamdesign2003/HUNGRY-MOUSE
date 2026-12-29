@@ -1,22 +1,28 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { setupAudio, train } from "./speech.mjs";
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  args: [
+    ...(process.platform === "darwin"
+      ? ["--enable-gpu", "--use-angle=metal"]
+      : ["--enable-unsafe-swiftshader"]),
+  ],
+});
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport: { width: 720, height: 480 } });
   page.on("pageerror", console.error);
   await setupAudio(page);
   await page.goto(process.env.GAME_URL || "http://127.0.0.1:3018");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.locator("canvas").waitFor();
-  await page.getByText("1s", { exact: true }).waitFor();
+  await page.locator(".loading").waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Enable voice" }).click();
   await train(page, "Finish");
   await page.getByRole("button", { name: "Disable voice" }).waitFor();
   await page.evaluate(
     (interval) => {
       window.delays = [];
-      const status = document.querySelector(".status");
+      const status = document.querySelector(".recognized");
       new MutationObserver(() => {
         if (
           window.endOfWord &&
@@ -32,20 +38,17 @@ try {
         subtree: true,
         characterData: true,
       });
-      const draw = CanvasRenderingContext2D.prototype.drawImage;
-      CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+      const marker = document.querySelector(
+        "svg[aria-label='House map'] circle:last-child",
+      );
+      new MutationObserver(() => {
         if (
           window.endOfWord &&
           window.firstMove === undefined &&
-          image.width === 640 &&
-          args[0] === 0 &&
-          args[1] === 0 &&
-          args[2] === 320 &&
-          this.getTransform().f < 459
+          Number(marker.getAttribute("cy")) < 7
         )
           window.firstMove = window.endOfWord();
-        return draw.call(this, image, ...args);
-      };
+      }).observe(marker, { attributes: true });
       for (let i = 6; i < 13; i++)
         setTimeout(
           () => window.speak(i),
@@ -58,9 +61,7 @@ try {
   let previous = "",
     pickup = false;
   for (let i = 0; i < 170; i++) {
-    const status = await page
-      .locator(".panel h2:last-of-type,.status")
-      .allTextContents();
+    const status = await page.locator(".recognized").allTextContents();
     const current = status.at(-1);
     if (previous !== current) {
       console.log(i, current);

@@ -1,132 +1,190 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initial, step, ray, advance } from "../game/kitchen.ts";
+import { createHouse, ready, sight } from "../game/house.ts";
 import { features, match } from "../voice/listener.ts";
-const idle = { x: 0, y: 0 };
-function walk(s, x, y) {
-  for (let i = 0; i < 500 && !s.result; i++) {
-    const dx = x - s.mouse.x,
-      dy = y - s.mouse.y;
-    if (Math.hypot(dx, dy) < 2) return;
-    step(s, { x: dx, y: dy }, true, 0, 1 / 60);
-  }
-}
-test("collect all cheese and escape on a continuous route", () => {
-  const s = initial();
-  for (let k = 0; k < 1120; k++) step(s, idle, false, 0, 1 / 60);
-  for (const [x, y] of [
-    [80, 166],
-    [480, 166],
-    [480, 303],
-    [480, 166],
-    [890, 166],
-    [890, 460],
-    [80, 460],
-    [80, 166],
-    [890, 166],
-    [890, 138],
-  ]) {
-    walk(s, x, y);
-  }
-  assert.equal(s.picked.size, 10, JSON.stringify(s));
-  assert.equal(s.result, "won", JSON.stringify(s));
-  assert.equal(s.stars, 3);
+await ready();
+const controls = () => ({
+  dir: { x: 0, y: 0 },
+  noise: 0,
+  run: false,
+  paused: false,
 });
-test("cabinet collision and sight occlusion", () => {
-  const s = initial();
-  s.mouse = { x: 100, y: 280 };
-  for (let i = 0; i < 30; i++) step(s, { x: 1, y: 0 }, false, 0, 1 / 60);
-  assert.ok(s.mouse.x <= 137);
-  assert.equal(ray({ x: 100, y: 280 }, 0), 50);
+test("one voice step collects the first cheese and stops", () => {
+  const h = createHouse(),
+    c = controls();
+  c.dir.y = -1;
+  c.voice = { remaining: null, sprint: false };
+  for (let i = 0; i < 90; i++) h.tick(c, 1 / 60);
+  assert.equal(h.s.count, 1);
+  assert.ok(Math.abs(h.s.z - 4.8) < 0.01);
+  assert.equal(c.voice, undefined);
+  h.dispose();
 });
-test("contact loses, mat protects, loud noise raises alert", () => {
-  const s = initial();
-  s.mouse = { x: 265, y: 411 };
-  step(s, idle, false, 0.4, 0.02);
-  assert.ok(s.hidden);
-  assert.equal(s.alert, 0);
-  s.mouse.x = 360;
-  step(s, idle, false, 0.4, 0.02);
-  assert.ok(s.alert > 0);
-  s.mouse = { ...s.cat };
-  step(s, idle, false, 0, 0.02);
-  assert.equal(s.result, "caught");
+test("Rapier wall collision, sight clipping and pause", () => {
+  const h = createHouse(),
+    c = controls();
+  c.dir.x = 1;
+  for (let i = 0; i < 120; i++) h.tick(c, 1 / 60);
+  assert.ok(h.s.x > 2.9 && h.s.x < 3.15);
+  assert.ok(sight([0, 0], Math.PI / 2, 6) < 3.5);
+  c.paused = true;
+  const old = { ...h.s };
+  h.tick(c, 1);
+  assert.deepEqual(h.s, old);
+  h.dispose();
 });
-test("locked exit and score bonuses", () => {
-  const s = initial();
-  s.mouse = { x: 890, y: 140 };
-  step(s, idle, false, 0, 0.01);
-  assert.equal(s.result, "");
-  s.spotted = true;
-  s.elapsed = 65;
-  s.picked = new Set(Array.from({ length: 10 }, (_, i) => i));
-  step(s, idle, false, 0, 0.01);
-  assert.equal(s.stars, 1);
-});
-test("local template recognition rejects ambiguous words", () => {
+test("templates reject ambiguous sounds", () => {
   const samples = Array.from({ length: 6 }, (_, i) =>
     features([Array.from({ length: 32 }, (_, j) => Number(i === j))]),
   );
   assert.equal(match(samples[3], samples), "Right");
   assert.equal(match(Array(1024).fill(0), samples), undefined);
 });
-test("sustained line of sight causes failure and freezes the round", () => {
-  const s = initial();
-  s.mouse = { x: 635, y: 451 };
-  for (let i = 0; i < 60; i++) step(s, idle, false, 0, 1 / 60);
-  assert.equal(s.result, "caught");
-  const end = s.elapsed;
-  step(s, idle, false, 0, 0.05);
-  assert.equal(s.elapsed, end);
-});
-test("spoken directions stop after a short step at different frame rates", () => {
-  for (const fps of [20, 30, 60, 120]) {
-    const s = initial();
-    for (const x of [1, -1]) {
-      const input = {
-        dir: { x, y: 0 },
-        voice: { remaining: null, sprint: false },
-        noise: 0,
-        paused: false,
-        run: false,
-      };
-      for (let i = 0; i < fps; i++) advance(s, input, 1 / fps);
-      assert.ok(Math.abs(s.mouse.x - (x === 1 ? 134 : 80)) < 0.001);
-      assert.equal(input.voice, undefined);
-      assert.deepEqual(input.dir, idle);
+test("whole house route", () => {
+  const h = createHouse(),
+    c = controls(),
+    rooms = new Set();
+  // Let the hall patrol pass before leaving the entrance.
+  for (let i = 0; i < 1494; i++) h.tick(c, 1 / 60);
+  const path = [
+    [0, 4.8],
+    [0, 5],
+    [-5, 5],
+    [-6, 2.8],
+    [-6, 7.48],
+    [-12.7, 7.48],
+    [-5, 7.48],
+    [-5, 5],
+    [0, 5],
+    [5, 5],
+    [7, 7.9],
+    [10, 7.9],
+    [7, 7.8],
+    [6, 5],
+    [0, 5],
+    [0, -5],
+    [-6, -5],
+    [-6, -7.5],
+    [-6, -1.4],
+    [-12.8, -1.55],
+    [-6, -1.4],
+    [-5, -5],
+    [0, -5],
+    [6, -5],
+    [6, -2],
+    [13.4, -2],
+    [13.35, -6.35],
+    [13.3, -7.6],
+    [5, -7.6],
+    [5, -5],
+    [0, -5],
+    [0, -11],
+    [0, -15.6],
+    [-8, -15.6],
+    [-8, -14],
+    [-8, -15.6],
+    [8, -15.6],
+    [8, -14],
+    [8, -15.6],
+    [0, -15.6],
+    [0, -17],
+  ];
+  for (const [x, z] of path) {
+    for (let i = 0; i < 300 && !h.s.result; i++) {
+      const dx = x - h.s.x,
+        dz = z - h.s.z,
+        d = Math.hypot(dx, dz);
+      if (d < 0.065) break;
+      c.dir = { x: dx / d, y: dz / d };
+      h.tick(c, 1 / 60);
+      rooms.add(h.s.room);
     }
+    if (h.s.result === "won") break;
+    assert.ok(
+      Math.hypot(h.s.x - x, h.s.z - z) < 0.08,
+      JSON.stringify({ target: [x, z], ...h.s }),
+    );
+  }
+  assert.equal(h.s.result, "won");
+  assert.equal(rooms.size, 7);
+  assert.equal(h.s.count, 10);
+  assert.equal(h.s.stars, 2);
+  h.dispose();
+});
+test("a hiding spot clears alert and protects against noise", () => {
+  const h = createHouse(),
+    c = controls();
+  c.dir.x = 1;
+  for (let i = 0; i < 38; i++) h.tick(c, 1 / 60);
+  c.dir = { x: 0, y: -1 };
+  for (let i = 0; i < 90; i++) h.tick(c, 1 / 60);
+  assert.equal(h.s.hidden, true);
+  c.noise = 0.4;
+  c.dir = { x: 0, y: 0 };
+  for (let i = 0; i < 500; i++) h.tick(c, 1 / 60);
+  assert.equal(h.s.alert, 0);
+  assert.equal(h.s.result, "");
+  h.dispose();
+});
+test("noise alerts a guard outside the vision cone", () => {
+  const h = createHouse(),
+    c = controls();
+  h.enemies[3].p = [0, 3.9];
+  h.enemies[3].index = 0;
+  c.noise = 0.35;
+  h.tick(c, 0.03);
+  assert.ok(h.s.alert > 0);
+  assert.ok(h.s.spotted);
+  h.dispose();
+});
+test("trap and contact both end a round", () => {
+  for (const trap of [true, false]) {
+    const h = createHouse(),
+      c = controls();
+    if (!trap) h.enemies[3].p = [0, 7];
+    else {
+      c.dir = { x: 2 / Math.sqrt(104), y: -10 / Math.sqrt(104) };
+    }
+    for (let i = 0; i < 200; i++) h.tick(c, 1 / 60);
+    assert.equal(h.s.result, trap ? "trap" : "caught");
+    h.dispose();
   }
 });
-test("one Up collects the starting wedge and rests beside it", () => {
-  const s = initial();
-  const input = {
-    dir: { x: 0, y: -1 },
-    voice: { remaining: null, sprint: false },
-    noise: 0,
-    paused: false,
-    run: false,
-  };
-  for (let i = 0; i < 120; i++) advance(s, input, 1 / 60);
-  assert.equal(s.picked.size, 1);
-  assert.equal(s.mouse.y, 331);
-  assert.deepEqual(input.dir, idle);
+test("locked gate and independent star bonuses", () => {
+  for (const [spotted, seconds, stars] of [
+    [false, 80, 3],
+    [true, 80, 2],
+    [false, 181, 2],
+    [true, 181, 1],
+  ]) {
+    const h = createHouse(),
+      c = controls();
+    h.s.x = 0;
+    h.s.z = -17;
+    h.tick(c, 1 / 60);
+    assert.equal(h.s.result, "");
+    h.s.count = 10;
+    h.s.mask = 1023;
+    h.s.spotted = spotted;
+    h.tick(c, seconds);
+    assert.equal(h.s.stars, stars);
+    h.dispose();
+  }
 });
-test("a sprint is bounded and cabinet collisions end voice steps", () => {
-  const s = initial();
-  const input = {
-    dir: { x: 1, y: 0 },
-    voice: { remaining: null, sprint: true },
-    noise: 0,
-    paused: false,
-    run: false,
-  };
-  for (let i = 0; i < 90; i++) advance(s, input, 1 / 60);
-  assert.ok(Math.abs(s.mouse.x - 242) < 0.001);
-  assert.deepEqual(input.dir, idle);
-  s.mouse = { x: 132, y: 300 };
-  input.dir = { x: 1, y: 0 };
-  input.voice = { remaining: null, sprint: true };
-  for (let i = 0; i < 10; i++) advance(s, input, 1 / 60);
-  assert.ok(s.mouse.x <= 137);
-  assert.deepEqual(input.dir, idle);
+test("voice steps are bounded and stop against walls", () => {
+  for (const fps of [20, 60, 120]) {
+    const h = createHouse(),
+      c = controls();
+    c.dir.x = 1;
+    c.voice = { remaining: null, sprint: false };
+    for (let i = 0; i < fps; i++) h.tick(c, 1 / fps);
+    assert.ok(Math.abs(h.s.x - 1.2) < 0.001);
+    assert.equal(c.voice, undefined);
+    c.dir = { x: 1, y: 0 };
+    c.voice = { remaining: null, sprint: true };
+    for (let i = 0; i < fps; i++) h.tick(c, 1 / fps);
+    assert.ok(Math.abs(h.s.x - (3.5 - 0.16 - 0.4 - 0.015)) < 0.01);
+    assert.equal(c.voice, undefined);
+    h.dispose();
+  }
 });

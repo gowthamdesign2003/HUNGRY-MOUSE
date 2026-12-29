@@ -239,8 +239,8 @@ h2 {
 }
 .game {
   position: relative;
-  width: min(100vw, 177.77dvh);
-  aspect-ratio: 16/9;
+  width: 100vw;
+  height: 100dvh;
   touch-action: none;
 }
 .hud {
@@ -345,10 +345,6 @@ strong {
 }
 @media (pointer: coarse) and (min-aspect-ratio: 1/1),
   (max-width: 850px) and (min-aspect-ratio: 1/1) {
-  .game {
-    width: min(100vw, calc((100dvh - 60px) * 1.777));
-    margin-bottom: 56px;
-  }
   .pad {
     top: 100%;
     bottom: auto;
@@ -377,5 +373,84 @@ strong {
 @media (max-aspect-ratio: 1/1) {
   .menu-actions .secondary {
     font-size: min(4.2vw, 2.6vh);
+  }
+}
+
+.hud {
+  top: 2.5%;
+  font-size: clamp(14px, 2.6vmin, 28px);
+}
+.atlas,
+.zoom {
+  position: absolute;
+  bottom: 3%;
+  pointer-events: none;
+}
+.atlas {
+  left: 2%;
+  width: clamp(94px, 19vmin, 184px);
+  background: #101939df;
+  border-radius: 16px;
+  padding: 6px;
+  text-align: center;
+  border: 2px solid #889bc38c;
+  font-size: clamp(13px, 2vmin, 18px);
+}
+.zoom {
+  display: grid;
+  right: 2%;
+  gap: 12px;
+}
+.zoom button {
+  pointer-events: auto;
+}
+.loading {
+  pointer-events: none;
+}
+@media (pointer: coarse), (max-width: 850px) {
+  .atlas,
+  .zoom {
+    bottom: 68px;
+  }
+  .pad {
+    top: auto;
+    bottom: 6px;
+  }
+  .pad .orb {
+    width: 44px;
+  }
+  .hud {
+    gap: 4px;
+  }
+  .hud .orb {
+    width: 37px;
+  }
+  .status {
+    padding: 5px;
+  }
+}
+.status {
+  position: relative;
+}
+.notice {
+  position: absolute;
+  top: 112%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  white-space: nowrap;
+  color: #a1ffca;
+  background: #101939ed;
+  border-radius: 22px;
+}
+@media (max-width: 470px) {
+  .hud .pill svg {
+    display: none;
+  }
+  .hud .pill {
+    white-space: nowrap;
+  }
+  .hud .status {
+    font-size: 12px;
   }
 }

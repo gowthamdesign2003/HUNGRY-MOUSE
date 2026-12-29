@@ -1,30 +1,37 @@
 # HUNGRY MOUSE
 
-An original cartoon stealth game. Chapter 1, stage 1 **Midnight Kitchen** is the only playable level.
+An original cartoon stealth game. Chapter 1, stage 1 **Midnight House** is the only playable level.
+
+![Midnight House with all seven connected areas](docs/midnight-house.png)
 
 ## Play locally
 
 Use Node 22 or 24 and npm. Run `npm ci`, then `npm run dev` and open http://localhost:3000 in Chrome. Microphone access requires localhost or HTTPS.
 
-Collect all ten wedges, then approach the hole at the top right. Stay clear of the cat and its pale vision cone. Islands block sight and movement. The teal mats hide you and clear the alert meter. Contact or a full meter ends the round. The three stars reward escape, zero detection (including noise), and finishing within 60 seconds. Time alone never ends a run.
+Start in the central hall and collect all ten golden cheese wedges. The living room and bedroom are on the left, the kitchen and washroom on the right. Take the opening at the north end of the hall to the garden. The sign at the far end marks the exit. The map shows you in white, cheese in yellow, cover in teal and spike traps in red.
+
+Two cats, two dogs and two people patrol the house and garden. Orange cones show their field of view. Walls and furniture block sight and movement. Step into a leafy teal circle to hide and clear the alert meter. Contact, red spikes or a full alert meter end the round. Stars reward escape, avoiding all detection including noise, and finishing within three minutes. Time alone never ends a run.
 
 | Action | Keyboard | Touch | Voice |
 | --- | --- | --- | --- |
 | Move | Arrows or WASD | Hold a direction | Up, Down, Left, Right |
 | Sprint | Hold Shift | Hold footprints while moving | Say Run before a direction for one longer step |
 | Stop | Release keys | Release direction | Stop clears movement and sprint |
+| Zoom | + / − or scroll wheel | + / − buttons | Use buttons |
 | Pause | Escape | Pause button | Use pause button |
 
-On the home screen choose **Voice setup → Start training**, allow microphone access and wait for the first prompt. Tap **Record word**, say the word once within 1.5 seconds, then choose **Record again** or **Next**. Only the sixth confirmation, **Save voice**, saves the profile. In the kitchen choose **Finish** for session-only training. After training, close the panel and press **Play**. The mic turns off between training and play. After a page reload, select **My voice → Turn voice on** before playing, or tap the mic in the kitchen. Use the home screen voice panel to retrain or delete the saved profile. Training directly in the kitchen without a saved profile lasts for this page session only.
+On the home screen choose **Voice setup → Start training**, allow microphone access and wait for the first prompt. Tap **Record word**, say the word once within 1.5 seconds, then choose **Record again** or **Next**. Only the sixth confirmation, **Save voice**, saves the profile. In the house choose **Finish** for session-only training. After training, close the panel and press **Play**. The mic turns off between training and play. After a page reload, select **My voice → Turn voice on** before playing, or tap the mic in the house. Use the home screen voice panel to retrain or delete the saved profile. Training directly in the house without a saved profile lasts for this page session only.
 
-Watch the input meter. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Each spoken direction moves one short step and stops automatically. Repeat it to keep moving. If a wedge is close and straight ahead, the mouse goes to it. Try saying Up once from the starting position. Say Run and then a direction for a single longer step. Stop cancels a step or a pending sprint. For manual override use the keys or tap a direction. Toggle the kitchen mic to switch between voice and manual play. Running close to the cat and loud sounds while the mic is active can raise alert even outside its sight cone.
+Watch the input meter. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Each spoken direction moves one short step and stops automatically. Repeat it to keep moving. If a wedge is close and straight ahead, the mouse goes to it. Try saying Up once from the starting position. Say Run and then a direction for a single longer step. Stop cancels a step or a pending sprint. For manual override use the keys or tap a direction. Toggle the in-game mic to switch between voice and manual play. Running close to guards and loud sounds while the mic is active can raise alert even outside their sight cones.
 
 ## Implementation
 
-- Next.js App Router, strict TypeScript, Tailwind and Framer Motion render the menu, controls and dialogs. The Phaser 3 scene loads after Play. Canvas renders at 960 × 540 with aspect-fit scaling, a 60 FPS target, a shared WebP atlas and capped simulation steps. Landscape gives the largest play area. These choices target lightweight laptops including the M1 Air. Hardware battery and frame time measurements are pending.
-- `game/kitchen.ts` contains geometry, patrol waypoints and deterministic rules. `game/scene.ts` renders actors, pickups and occluded sight rays. The characters use sprite motion and breathing cycles. The HUD receives changed state only.
+- Next.js App Router, strict TypeScript, Tailwind and Framer Motion render the menu, controls and dialogs. The 3D stage loads on Play and requires WebGL 2. React Three Fiber renders Three.js models with a Drei perspective camera. Scroll to zoom. Walls near the camera path fade as you pass behind them.
+- `game/house.ts` defines room geometry, guard paths, sight tests, bounded voice steps and scoring. Rapier WASM moves a kinematic ball against solid 3D colliders in steps of at most 1/60 second. Movement stays on a single floor. Patrols follow predefined routes.
+- `game/models.ts` builds original meshes and articulated characters. `game/scene.tsx` handles animation, shadows, camera tracking, guard cones and pickups. `game/map.tsx` projects the same layout into a HUD map.
+- Static furnishings are merged in spatial groups so off-camera geometry can be culled. Rendering caps pixel ratio at 1.35 and reduces it on slow frames. Shadow updates run every third frame at normal quality and paused scenes render on demand. These are design choices for lightweight laptops. Run `CAPTURE=1 npm run smoke` to measure a short opening-view sample and save local screenshots. This is not a sustained battery or thermal benchmark.
 - `voice/listener.ts` uses local Web Audio analysis and template matching. Home screen training stores six spectral templates in localStorage for this browser and origin. If storage is unavailable, calibration only lasts for this session. No recordings, external speech services, accounts or paid APIs. This prototype can miss words or confuse similar sounds. The mic is still active during pause until disconnected. Real speech accuracy has not been measured.
-- Original AI-generated menu, kitchen, sprites and derived icons are in `public/`. Sound effects are synthesized locally. Lilita One and Fredoka are self-hosted through Fontsource (OFL). Lucide provides controls under its ISC license.
+- Original AI-generated menu artwork, HUD atlas and derived icons are in `public/`. Sound effects are synthesized locally. Lilita One and Fredoka are self-hosted through Fontsource (OFL). Lucide provides controls under its ISC license.
 
 ## Verification
 
@@ -37,7 +44,7 @@ npm start -- -H 127.0.0.1 -p 3018
 npm run smoke
 ```
 
-Tests cover a complete three-star route, cabinet collision, sight occlusion, noise, hiding, contact, alert failure, exit locking, scoring and template matching. The browser smoke test checks the menu, pickup, pause, mic setup with a simulated device, portrait resize, retry and menu return.
+Tests cover a complete two-star route through all seven areas, wall collision, sight occlusion, noise, hiding, contact, traps, voice movement, scoring and template matching. The browser smoke test checks the menu, pickup, pause, mic setup with a simulated device, portrait resize, retry and menu return.
 
 ### Voice regression test
 
@@ -57,4 +64,4 @@ In a Python virtual environment install `pip install -r ml/requirements.txt` and
 
 ## Roadmap pending approval
 
-Plan six chapters of ten stages each. Extract the kitchen definition into a chapter registry with per-stage geometry, artwork, routes and star targets before adding stage 2. Later work includes progress storage, additional enemy behaviors and voice evaluation. The Chrome manifest and 192/512 icons are present. Verify installation on HTTPS and add versioned offline caching and update handling in the PWA phase. Offline play is not implemented.
+Plan six chapters of ten stages each. Extract the house definition into a chapter registry with per-stage geometry, artwork, routes and star targets before adding stage 2. Later work includes progress storage, additional enemy behaviors and voice evaluation. The Chrome manifest and 192/512 icons are present. Verify installation on HTTPS and add versioned offline caching and update handling in the PWA phase. Offline play is not implemented.
