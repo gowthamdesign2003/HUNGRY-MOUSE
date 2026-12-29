@@ -364,3 +364,18 @@ strong {
     top: 1%;
   }
 }
+.menu-actions {
+  display: flex;
+  gap: 0.65em;
+  align-items: center;
+  justify-content: center;
+}
+.menu-actions .secondary {
+  font-size: min(1.65vw, 3vh);
+  padding: 0.6em 0.9em;
+}
+@media (max-aspect-ratio: 1/1) {
+  .menu-actions .secondary {
+    font-size: min(4.2vw, 2.6vh);
+  }
+}

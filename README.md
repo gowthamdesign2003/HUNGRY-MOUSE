@@ -15,13 +15,15 @@ Collect all ten wedges, then approach the hole at the top right. Stay clear of t
 | Stop | Release keys | Release direction | Stop clears movement and sprint |
 | Pause | Escape | Pause button | Use pause button |
 
-Tap the crossed-out mic, grant permission, then wait for the first prompt while the game measures background noise. Say each prompted word once with a short silence between words. Watch the input meter. If a word stalls, tap **Record word** and say it once within 1.5 seconds. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Each spoken direction moves one short step and stops automatically. Repeat it to keep moving. If a wedge is close and straight ahead, the mouse goes to it. Try saying Up once from the starting position. Say Run and then a direction for a single longer step. Stop cancels a step or a pending sprint. For manual override use the keys or tap a direction. Toggle the mic off and on to recalibrate. Running close to the cat and loud sounds while the mic is active can raise alert even outside its sight cone.
+On the home screen choose **Voice setup → Train and save**, allow microphone access and wait for the first prompt. After training, close the panel and press **Play**. The mic turns off between training and play. After a page reload, select **My voice → Turn voice on** before playing, or tap the mic in the kitchen. Use the home screen voice panel to retrain or delete the saved profile. Training directly in the kitchen without a saved profile lasts for this page session only.
+
+ Say each prompted word once with a short silence between words. Watch the input meter. If a word stalls, tap **Record word** and say it once within 1.5 seconds. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Each spoken direction moves one short step and stops automatically. Repeat it to keep moving. If a wedge is close and straight ahead, the mouse goes to it. Try saying Up once from the starting position. Say Run and then a direction for a single longer step. Stop cancels a step or a pending sprint. For manual override use the keys or tap a direction. Toggle the kitchen mic to switch between voice and manual play. Running close to the cat and loud sounds while the mic is active can raise alert even outside its sight cone.
 
 ## Implementation
 
 - Next.js App Router, strict TypeScript, Tailwind and Framer Motion render the menu, controls and dialogs. The Phaser 3 scene loads after Play. Canvas renders at 960 × 540 with aspect-fit scaling, a 60 FPS target, a shared WebP atlas and capped simulation steps. Landscape gives the largest play area. These choices target lightweight laptops including the M1 Air. Hardware battery and frame time measurements are pending.
 - `game/kitchen.ts` contains geometry, patrol waypoints and deterministic rules. `game/scene.ts` renders actors, pickups and occluded sight rays. The characters use sprite motion and breathing cycles. The HUD receives changed state only.
-- `voice/listener.ts` uses local Web Audio analysis and template matching. The six examples live in memory until disconnect or return to the menu. No recordings, external speech services, accounts or paid APIs. This prototype can miss words or confuse similar sounds. The mic is still active during pause until disconnected. Real speech accuracy has not been measured.
+- `voice/listener.ts` uses local Web Audio analysis and template matching. Home screen training stores six spectral templates in localStorage for this browser and origin. If storage is unavailable, calibration only lasts for this session. No recordings, external speech services, accounts or paid APIs. This prototype can miss words or confuse similar sounds. The mic is still active during pause until disconnected. Real speech accuracy has not been measured.
 - Original AI-generated menu, kitchen, sprites and derived icons are in `public/`. Sound effects are synthesized locally. Lilita One and Fredoka are self-hosted through Fontsource (OFL). Lucide provides controls under its ISC license.
 
 ## Verification
@@ -44,6 +46,7 @@ Run the following on macOS with the game on port 3018. Chromium uses a synthetic
 ```sh
 say -v Samantha -o /tmp/hmvoice.wav --data-format=LEI16@44100 '[[slnc 1400]] up [[slnc 1650]] down [[slnc 650]] left [[slnc 650]] right [[slnc 650]] stop [[slnc 650]] run [[slnc 900]] up [[slnc 1200]] stop [[slnc 600]] right [[slnc 900]] down [[slnc 600]] left [[slnc 600]] run [[slnc 600]] stop [[slnc 1600]]'
 node tests/voice.mjs /tmp/hmvoice.wav
+node tests/profile.mjs /tmp/hmvoice.wav
 ```
 
 ## Optional CNN development

@@ -52,7 +52,42 @@ const blank: Status = {
   stars: 0,
   spotted: false,
 };
+const profileKey = "hungry-mouse.voice.v1";
 export default function Home() {
+  const [settings, configure] = useState(false),
+    [enabled, enable] = useState(false);
+  const [profile, save] = useState<number[][]>(),
+    [notice, notify] = useState("");
+  useEffect(() => {
+    try {
+      const data = JSON.parse(localStorage.getItem(profileKey) ?? "null");
+      if (
+        Array.isArray(data) &&
+        data.length === 6 &&
+        data.every(
+          (row) =>
+            Array.isArray(row) &&
+            row.length === 1024 &&
+            row.every(Number.isFinite),
+        )
+      )
+        save(data);
+    } catch {}
+  }, []);
+  function forget() {
+    try {
+      localStorage.removeItem(profileKey);
+    } catch {
+      notify(
+        "Browser storage is blocked. Clear site data to remove the saved profile.",
+      );
+      return;
+    }
+    save(undefined);
+    enable(false);
+    notify("Voice profile deleted.");
+  }
+
   const [round, start] = useState(0),
     [paused, pause] = useState(false),
     [help, show] = useState(false),
@@ -75,7 +110,8 @@ export default function Home() {
   });
   const held = useRef(new Set<string>());
   const calibrating = mic >= 0 && mic < 6;
-  const frozen = paused || help || mic === -2 || calibrating || !!hud.result;
+  const frozen =
+    settings || paused || help || mic === -2 || calibrating || !!hud.result;
   function tone(f = 490) {
     if (muted) return;
     const a = (audio.current ??= new AudioContext());
@@ -120,6 +156,8 @@ export default function Home() {
     pause(false);
     loaded(false);
     if (home) disconnect();
+    else if (enabled && profile && mic !== 6) void connect(false);
+
     start((r) => (home ? 0 : r + 1));
   }
   function command(c: Command) {
@@ -139,11 +177,13 @@ export default function Home() {
     input.voice = { remaining: null, sprint: nextRun.current };
     nextRun.current = false;
   }
-  async function connect() {
+  async function connect(training = false) {
     if (mic === 6) {
+      enable(false);
       disconnect();
       return;
     }
+    configure(false);
     stop();
     setListening(false);
     feedback("Allow microphone access, then wait for the prompt.");
@@ -162,7 +202,10 @@ export default function Home() {
           if (id === generation.current) {
             record(i);
             setListening(true);
-            if (i === 6 && document.hasFocus()) pause(false);
+            if (i === 6) {
+              enable(true);
+              if (document.hasFocus()) pause(false);
+            }
           }
         },
         (message) => {
@@ -170,6 +213,25 @@ export default function Home() {
             feedback(message);
             if (message === "Try again") say(message);
             if (message.startsWith("Audio paused")) setListening(true);
+          }
+        },
+        undefined,
+        training ? undefined : profile,
+        (samples) => {
+          if (id !== generation.current) return;
+          save(samples);
+          if (training) {
+            disconnect();
+            enable(true);
+            try {
+              localStorage.setItem(profileKey, JSON.stringify(samples));
+              notify("Voice saved. Press Play to use your commands.");
+            } catch {
+              notify(
+                "Storage unavailable. Your new voice works for this session only.",
+              );
+            }
+            configure(true);
           }
         },
       );
@@ -281,7 +343,8 @@ export default function Home() {
       <BookOpen /> How to play
     </button>
   );
-  const modal = help || calibrating || mic === -2 || paused || hud.result;
+  const modal =
+    settings || help || calibrating || mic === -2 || paused || hud.result;
   return (
     <main>
       {!round ? (
@@ -328,7 +391,19 @@ export default function Home() {
               <Play fill="currentColor" />
               Play
             </button>
-            {info}
+            <div className="menu-actions">
+              <button
+                className={"secondary " + (enabled ? "live" : "")}
+                onClick={() => {
+                  notify("");
+                  configure(true);
+                }}
+              >
+                <Mic />
+                {enabled ? "Voice on" : profile ? "My voice" : "Voice setup"}
+              </button>
+              {info}
+            </div>
           </motion.div>
         </section>
       ) : (
@@ -360,7 +435,7 @@ export default function Home() {
             <button
               className={"orb " + (mic === 6 ? "live" : "")}
               aria-label={mic === 6 ? "Disable voice" : "Enable voice"}
-              onClick={connect}
+              onClick={() => connect(!round)}
             >
               {mic === 6 ? <Mic /> : <MicOff />}
             </button>
@@ -410,7 +485,58 @@ export default function Home() {
             initial={{ scale: 0.9 }}
             animate={{ scale: 1 }}
           >
-            {help ? (
+            {settings ? (
+              <>
+                <button
+                  className="orb close"
+                  aria-label="Close"
+                  onClick={() => configure(false)}
+                >
+                  <X />
+                </button>
+                <h2>My voice</h2>
+                {notice && (
+                  <p role="status" className="text-amber-200">
+                    {notice}
+                  </p>
+                )}
+                {profile ? (
+                  <>
+                    <p>
+                      Six commands ready. The microphone starts when you play
+                      with voice on.
+                    </p>
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        enable(!enabled);
+                        configure(false);
+                      }}
+                    >
+                      {enabled ? "Turn voice off" : "Turn voice on"}
+                    </button>
+                  </>
+                ) : (
+                  <p>
+                    Say Up, Down, Left, Right, Stop and Run one at a time. Wait
+                    for each prompt.
+                  </p>
+                )}
+                <p>
+                  Training saves six sound patterns in this browser. No audio
+                  recordings are stored.
+                </p>
+                <button className="secondary" onClick={() => connect(true)}>
+                  <Mic />
+                  {profile ? "Retrain voice" : "Train and save"}
+                </button>
+                {profile && (
+                  <button className="underline" onClick={forget}>
+                    Delete voice profile
+                  </button>
+                )}
+              </>
+            ) : help ? (
               <>
                 <button
                   className="orb close"
@@ -430,11 +556,11 @@ export default function Home() {
                   teal mats to hide.
                 </p>
                 <p>
-                  Tap the mic to teach six commands. Each direction moves one
-                  step and stops automatically. Nearby cheese straight ahead is
-                  collected for you. Say Run before a direction for one longer
-                  step, or Stop to cancel. Running and loud sounds can alert the
-                  cat.
+                  Choose Voice setup on the home screen to teach six commands.
+                  Each direction moves one step and stops automatically. Nearby
+                  cheese straight ahead is collected for you. Say Run before a
+                  direction for one longer step, or Stop to cancel. Running and
+                  loud sounds can alert the cat.
                 </p>
                 <p className="text-amber-200">
                   ★ Escape　★ Stay unseen and quiet　★ Finish in 60s
@@ -442,7 +568,13 @@ export default function Home() {
               </>
             ) : calibrating || mic === -2 ? (
               <>
-                <h2>{mic === -2 ? "Mic unavailable" : "Voice setup"}</h2>
+                <h2>
+                  {mic === -2
+                    ? "Mic unavailable"
+                    : round && profile
+                      ? "Starting mic"
+                      : "Voice setup"}
+                </h2>
                 {calibrating && listening && (
                   <h2>
                     {mic + 1}/6 · Say “{commands[mic]}”
@@ -475,12 +607,18 @@ export default function Home() {
                   </>
                 )}
                 {mic === -2 && (
-                  <button className="secondary" onClick={connect}>
+                  <button className="secondary" onClick={() => connect(!round)}>
                     Retry microphone
                   </button>
                 )}
-                <button className="secondary" onClick={disconnect}>
-                  Use manual controls
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    if (round) enable(false);
+                    disconnect();
+                  }}
+                >
+                  {round ? "Use manual controls" : "Cancel"}
                 </button>
               </>
             ) : (

@@ -29,6 +29,8 @@ export async function listen(
   progress: (i: number) => void,
   hint: (s: string) => void,
   classify?: Classifier,
+  profile?: number[][],
+  onLearn?: (samples: number[][]) => void,
 ): Promise<Session> {
   if (!navigator.mediaDevices?.getUserMedia)
     throw new Error(
@@ -61,7 +63,7 @@ export async function listen(
     const wave = new Float32Array(fft.fftSize),
       freq = new Float32Array(fft.frequencyBinCount);
     const bin = fft.fftSize / ctx.sampleRate;
-    const templates: number[][] = [];
+    const templates: number[][] = profile ?? [];
     const warmup: number[] = [];
     let floor = 0.0003,
       frames: { rms: number; bands: number[] }[] = [],
@@ -96,7 +98,7 @@ export async function listen(
         warmup.push(rms);
         if (warmup.length === 20) {
           floor = Math.max(0.0001, warmup.sort((a, b) => a - b)[9]);
-          progress(classify ? 6 : 0);
+          progress(classify ? 6 : templates.length);
           hint("Listening…");
         }
         return;
@@ -160,8 +162,11 @@ export async function listen(
         void classify(x).then((c) => {
           if (c && !closed) onWord(c);
         });
-      else if (templates.length < 6) progress(templates.push(x));
-      else {
+      else if (templates.length < 6) {
+        templates.push(x);
+        if (templates.length === 6) onLearn?.(templates);
+        if (!closed) progress(templates.length);
+      } else {
         const c = match(x, templates);
         if (c) onWord(c);
         else hint("Try again");
