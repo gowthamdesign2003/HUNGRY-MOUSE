@@ -22,71 +22,162 @@ export function match(x: number[], templates: number[][]) {
     ? commands[ranked[0].i]
     : undefined;
 }
+export type Session = { close: () => void; manual: () => void };
 export async function listen(
   onWord: (c: Command) => void,
   level: (n: number) => void,
   progress: (i: number) => void,
+  hint: (s: string) => void,
   classify?: Classifier,
-) {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, autoGainControl: false },
-  });
-  const stop = () => stream.getTracks().forEach((t) => t.stop());
+): Promise<Session> {
+  if (!navigator.mediaDevices?.getUserMedia)
+    throw new Error(
+      "Open this game in a browser on localhost or HTTPS with microphone access.",
+    );
+  // Start audio from the button gesture before the permission dialog can take focus.
+  const ctx = new AudioContext();
+  let stream: MediaStream | undefined;
+  const close = () => {
+    stream?.getTracks().forEach((t) => t.stop());
+    void ctx.close();
+  };
   try {
-    const ctx = new AudioContext({ sampleRate: 16000 });
-    await ctx.resume();
+    void ctx.resume().catch(() => {});
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: false,
+      },
+    });
+    const source = ctx.createMediaStreamSource(stream);
     const fft = ctx.createAnalyser();
-    fft.fftSize = 512;
+    fft.fftSize = 2 ** Math.round(Math.log2(ctx.sampleRate * 0.032));
     fft.smoothingTimeConstant = 0;
-    ctx.createMediaStreamSource(stream).connect(fft);
-    const wave = new Float32Array(512),
-      freq = new Float32Array(256);
-    let frames: number[][] = [],
+    source.connect(fft);
+    const silent = ctx.createGain();
+    silent.gain.value = 0;
+    fft.connect(silent).connect(ctx.destination);
+    const wave = new Float32Array(fft.fftSize),
+      freq = new Float32Array(fft.frequencyBinCount);
+    const bin = fft.fftSize / ctx.sampleRate;
+    const templates: number[][] = [];
+    const warmup: number[] = [];
+    let floor = 0.0003,
+      frames: { rms: number; bands: number[] }[] = [],
       silence = 0,
       closed = false,
-      until = 0;
-    const templates: number[][] = [];
-    progress(classify ? 6 : 0);
+      until = 0,
+      manualEnd = 0,
+      last = performance.now();
+    const reset = () => {
+      frames = [];
+      silence = 0;
+      manualEnd = 0;
+      last = performance.now();
+    };
+    const manual = () => {
+      void ctx.resume();
+      reset();
+      until = last + 100;
+      manualEnd = last + 1600;
+      hint("Recording now · say the word once");
+    };
     const timer = setInterval(() => {
       fft.getFloatTimeDomainData(wave);
-      const rms = Math.sqrt(wave.reduce((s, v) => s + v * v, 0) / 512);
+      const rms = Math.sqrt(wave.reduce((s, v) => s + v * v, 0) / wave.length);
       level(rms);
-      if (performance.now() < until) return;
-      if (rms > 0.012) {
+      const now = performance.now();
+      if (ctx.state !== "running") {
+        hint("Audio paused. Tap Record word to resume.");
+        return;
+      }
+      if (warmup.length < 20 && !manualEnd) {
+        warmup.push(rms);
+        if (warmup.length === 20) {
+          floor = Math.max(0.0001, warmup.sort((a, b) => a - b)[9]);
+          progress(classify ? 6 : 0);
+          hint("Listening…");
+        }
+        return;
+      }
+      if (now < until) return;
+      const gate = Math.max(0.00045, floor * 2.4);
+      if (manualEnd || rms > gate) {
+        if (!frames.length && !manualEnd) hint("Hearing you…");
         silence = 0;
         fft.getFloatFrequencyData(freq);
-        const bands = Array.from({ length: 32 }, (_, i) =>
-          Math.max(0, 75 + Math.max(...freq.subarray(2 + i * 6, 8 + i * 6))),
-        );
+        const peak = Math.max(...freq);
+        const bands = Array.from({ length: 32 }, (_, i) => {
+          const low = Math.round((62.5 + i * 187.5) * bin),
+            high = Math.round((62.5 + (i + 1) * 187.5) * bin);
+          return (
+            Math.max(0, 45 + Math.max(...freq.subarray(low, high)) - peak) || 0
+          );
+        });
         const norm = Math.hypot(...bands) || 1;
-        frames.push(bands.map((x) => x / norm));
-      } else silence++;
-      if (frames.length && (silence >= 6 || frames.length >= 60)) {
-        const sample = frames;
-        frames = [];
-        if (sample.length < 5 || sample.length >= 60) return;
-        const x = features(sample);
-        until = performance.now() + 240;
-        if (classify)
-          void classify(x).then((c) => {
-            if (c && !closed) onWord(c);
-          });
-        else if (templates.length < 6) progress(templates.push(x));
-        else {
-          const c = match(x, templates);
-          if (c) onWord(c);
+        frames.push({ rms, bands: bands.map((v) => v / norm) });
+      } else {
+        silence++;
+        floor = Math.max(0.0001, 0.97 * floor + 0.03 * rms);
+        if (!frames.length && now - last > 3600) {
+          hint(
+            rms < 0.00002
+              ? "No signal. Check your input device and mute switch."
+              : "Try Record word and speak closer to the mic.",
+          );
+          last = now;
         }
       }
+      if (
+        manualEnd
+          ? now < manualEnd
+          : !frames.length || (silence < 7 && frames.length < 75)
+      )
+        return;
+      const peak = Math.max(...frames.map((f) => f.rms));
+      const min = Math.max(0.00008, peak * 0.06, manualEnd ? 0 : gate);
+      const sample = frames.filter((f) => f.rms >= min).map((f) => f.bands);
+      const sustained = !manualEnd && frames.length >= 75;
+      if (sustained)
+        floor = Math.max(
+          floor,
+          frames.map((f) => f.rms).sort((a, b) => a - b)[25],
+        );
+      reset();
+      if (sustained || sample.length < 3) {
+        hint(
+          sustained
+            ? "Too much background noise. Try Record word."
+            : "Too quiet or short. Say it again.",
+        );
+        return;
+      }
+      const x = features(sample);
+      until = now + 150;
+      hint("Listening…");
+      if (classify)
+        void classify(x).then((c) => {
+          if (c && !closed) onWord(c);
+        });
+      else if (templates.length < 6) progress(templates.push(x));
+      else {
+        const c = match(x, templates);
+        if (c) onWord(c);
+        else hint("Try again");
+      }
     }, 20);
-    return () => {
-      closed = true;
-      clearInterval(timer);
-      stop();
-      void ctx.close();
-      level(0);
+    return {
+      manual,
+      close: () => {
+        closed = true;
+        clearInterval(timer);
+        close();
+        level(0);
+      },
     };
   } catch (e) {
-    stop();
+    close();
     throw e;
   }
 }

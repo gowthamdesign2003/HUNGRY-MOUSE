@@ -19,7 +19,12 @@ import {
   Timer,
 } from "lucide-react";
 import type { Controls, Status } from "../game/scene";
-import { commands, listen, type Command } from "../voice/listener";
+import {
+  commands,
+  listen,
+  type Session,
+  type Command,
+} from "../voice/listener";
 
 const vectors: Record<string, { x: number; y: number }> = {
   Up: { x: 0, y: -1 },
@@ -58,7 +63,10 @@ export default function Home() {
     [ready, loaded] = useState(false);
   const screen = useRef<HTMLDivElement>(null),
     audio = useRef<AudioContext | null>(null),
-    listener = useRef<(() => void) | null>(null);
+    listener = useRef<Session | null>(null),
+    meter = useRef<HTMLMeterElement>(null);
+  const [hint, feedback] = useState(""),
+    [listening, setListening] = useState(false);
   const control = useRef<Controls>({
     dir: vectors.Stop,
     run: false,
@@ -88,8 +96,9 @@ export default function Home() {
   }
   const generation = useRef(0);
   function disconnect() {
+    control.current.noise = 0;
     generation.current++;
-    listener.current?.();
+    listener.current?.close();
     listener.current = null;
     record(-1);
     say("");
@@ -120,26 +129,53 @@ export default function Home() {
       return;
     }
     stop();
+    setListening(false);
+    feedback("Allow microphone access, then wait for the prompt.");
     record(0);
     const id = ++generation.current;
     try {
       const release = await listen(
         command,
-        (n) => (control.current.noise = n),
+        (n) => {
+          if (id !== generation.current) return;
+          control.current.noise = n;
+          if (meter.current)
+            meter.current.value = Math.min(1, Math.sqrt(n) * 7);
+        },
         (i) => {
-          if (id === generation.current) record(i);
+          if (id === generation.current) {
+            record(i);
+            setListening(true);
+            if (i === 6 && document.hasFocus()) pause(false);
+          }
+        },
+        (message) => {
+          if (id === generation.current) {
+            feedback(message);
+            if (message === "Try again") say(message);
+            if (message.startsWith("Audio paused")) setListening(true);
+          }
         },
       );
       if (id === generation.current) listener.current = release;
-      else release();
-    } catch {
-      if (id === generation.current) record(-2);
+      else release.close();
+    } catch (error) {
+      if (id === generation.current) {
+        feedback(
+          error instanceof DOMException && error.name === "NotAllowedError"
+            ? "Allow the microphone in browser settings and macOS Privacy & Security, then retry."
+            : error instanceof Error
+              ? error.message
+              : "Check the microphone and retry.",
+        );
+        record(-2);
+      }
     }
   }
   useEffect(
     () => () => {
       generation.current++;
-      listener.current?.();
+      listener.current?.close();
     },
     [],
   );
@@ -387,15 +423,41 @@ export default function Home() {
             ) : calibrating || mic === -2 ? (
               <>
                 <h2>{mic === -2 ? "Mic unavailable" : "Voice setup"}</h2>
-                <p>
-                  {mic === -2
-                    ? "Allow microphone access on localhost or HTTPS and try again."
-                    : "Allow the mic, then say each word once in a quiet room. Pause between words. Audio stays on this device."}
-                </p>
-                {calibrating && (
+                {calibrating && listening && (
                   <h2>
                     {mic + 1}/6 · Say “{commands[mic]}”
                   </h2>
+                )}
+                {calibrating && (
+                  <meter
+                    ref={meter}
+                    aria-label="Microphone level"
+                    className="w-4/5 h-5"
+                    min={0}
+                    max={1}
+                  />
+                )}
+                <p role="status">{hint}</p>
+                {calibrating && listening && (
+                  <>
+                    <p>
+                      Pause after each word. If it gets stuck, tap Record word
+                      and speak once within 1.5 seconds. Audio stays on this
+                      device.
+                    </p>
+                    <button
+                      className="secondary"
+                      disabled={hint.startsWith("Recording now")}
+                      onClick={() => listener.current?.manual()}
+                    >
+                      Record word
+                    </button>
+                  </>
+                )}
+                {mic === -2 && (
+                  <button className="secondary" onClick={connect}>
+                    Retry microphone
+                  </button>
                 )}
                 <button className="secondary" onClick={disconnect}>
                   Use manual controls

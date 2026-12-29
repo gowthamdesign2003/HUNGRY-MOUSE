@@ -15,7 +15,7 @@ Collect all ten wedges, then approach the hole at the top right. Stay clear of t
 | Stop | Release keys | Release direction | Stop clears movement and sprint |
 | Pause | Escape | Pause button | Use pause button |
 
-Tap the crossed-out mic, grant permission, then say each prompted word once with a short silence between words. Speak clearly in a quiet room. Directions persist until changed or stopped. For manual override use the keys or tap a direction. Toggle the mic off and on to recalibrate. Running close to the cat and loud sounds while the mic is active can raise alert even outside its sight cone.
+Tap the crossed-out mic, grant permission, then wait for the first prompt while the game measures background noise. Say each prompted word once with a short silence between words. Watch the input meter. If a word stalls, tap **Record word** and say it once within 1.5 seconds. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Directions persist until changed or stopped. For manual override use the keys or tap a direction. Toggle the mic off and on to recalibrate. Running close to the cat and loud sounds while the mic is active can raise alert even outside its sight cone.
 
 ## Implementation
 
@@ -37,11 +37,20 @@ npm run smoke
 
 Tests cover a complete three-star route, cabinet collision, sight occlusion, noise, hiding, contact, alert failure, exit locking, scoring and template matching. The browser smoke test checks the menu, pickup, pause, mic setup with a simulated device, portrait resize, retry and menu return.
 
+### Voice regression test
+
+Run the following on macOS with the game on port 3018. Chromium uses a synthetic WAV as microphone input. The test checks calibration, the seven spoken actions and a pickup without keyboard input. Add `--manual` to the last command to test the timed recording button for the first word.
+
+```sh
+say -v Samantha -o /tmp/hmvoice.wav --data-format=LEI16@44100 '[[slnc 1400]] up [[slnc 1650]] down [[slnc 650]] left [[slnc 650]] right [[slnc 650]] stop [[slnc 650]] run [[slnc 900]] up [[slnc 1200]] stop [[slnc 600]] right [[slnc 900]] down [[slnc 600]] left [[slnc 600]] run [[slnc 600]] stop [[slnc 1600]]'
+node tests/voice.mjs /tmp/hmvoice.wav
+```
+
 ## Optional CNN development
 
 No trained weights ship. The game defaults to the local template classifier. For future supervised training, capture consented examples of the normalized vectors returned by `features()` before matching. Store a JSON array at `ml/data/samples.json` with one object per example containing a label and 1024 float features. Use the six labels exactly as shown above and Unknown for non-command sounds. Keep separate speakers for evaluation.
 
-In a Python virtual environment install `pip install -r ml/requirements.txt` and run `python ml/train.py` from the repository root. The PyTorch baseline exports `ml/data/commands.onnx`. The model expects float32 audio shaped [1,1,32,32] in time-major order and returns seven probabilities named scores. After evaluation, pass the model bytes to `loadCNN` in `voice/onnx.ts` and supply the returned classifier as the fourth argument of `listen`. Verify ONNX parity, rejection thresholds and background noise performance before enabling it. Training data and exports are ignored by Git.
+In a Python virtual environment install `pip install -r ml/requirements.txt` and run `python ml/train.py` from the repository root. The PyTorch baseline exports `ml/data/commands.onnx`. The model expects float32 audio shaped [1,1,32,32] in time-major order and returns seven probabilities named scores. After evaluation, pass the model bytes to `loadCNN` in `voice/onnx.ts` and supply the returned classifier as the fifth argument of `listen`. Verify ONNX parity, rejection thresholds and background noise performance before enabling it. Training data and exports are ignored by Git.
 
 ## Roadmap pending approval
 
