@@ -22,7 +22,11 @@ export function match(x: number[], templates: number[][]) {
     ? commands[ranked[0].i]
     : undefined;
 }
-export type Session = { close: () => void; manual: () => void };
+export type Session = {
+  close: () => void;
+  manual: () => void;
+  confirm: () => void;
+};
 export async function listen(
   onWord: (c: Command) => void,
   level: (n: number) => void,
@@ -31,6 +35,7 @@ export async function listen(
   classify?: Classifier,
   profile?: number[][],
   onLearn?: (samples: number[][]) => void,
+  review?: (ready: boolean) => void,
 ): Promise<Session> {
   if (!navigator.mediaDevices?.getUserMedia)
     throw new Error(
@@ -78,7 +83,25 @@ export async function listen(
       manualEnd = 0;
       last = performance.now();
     };
+    let pending: number[] | undefined;
+    const waiting = () => !classify && templates.length < commands.length;
+    const prompt = () =>
+      hint(waiting() ? "Tap Record word, then speak once." : "Listening…");
+    const confirm = () => {
+      if (closed || !pending || !waiting()) return;
+      templates.push(pending);
+      pending = undefined;
+      review?.(false);
+      if (!waiting()) onLearn?.(templates);
+      if (!closed) {
+        progress(templates.length);
+        prompt();
+      }
+    };
     const manual = () => {
+      if (closed || manualEnd) return;
+      pending = undefined;
+      review?.(false);
       void ctx.resume();
       reset();
       until = last + 100;
@@ -99,10 +122,11 @@ export async function listen(
         if (warmup.length === 20) {
           floor = Math.max(0.0001, warmup.sort((a, b) => a - b)[9]);
           progress(classify ? 6 : templates.length);
-          hint("Listening…");
+          prompt();
         }
         return;
       }
+      if (waiting() && !manualEnd) return;
       if (now < until) return;
       const gate = Math.max(0.00045, floor * 2.4);
       if (manualEnd || rms > gate) {
@@ -140,6 +164,7 @@ export async function listen(
       const peak = Math.max(...frames.map((f) => f.rms));
       const min = Math.max(0.00008, peak * 0.06, manualEnd ? 0 : gate);
       const sample = frames.filter((f) => f.rms >= min).map((f) => f.bands);
+      const recording = !!manualEnd;
       const sustained = !manualEnd && frames.length >= 75;
       if (sustained)
         floor = Math.max(
@@ -147,11 +172,17 @@ export async function listen(
           frames.map((f) => f.rms).sort((a, b) => a - b)[25],
         );
       reset();
-      if (sustained || sample.length < 3) {
+      if (
+        sustained ||
+        sample.length < 3 ||
+        (recording && peak < Math.max(0.00015, floor * 1.5))
+      ) {
         hint(
           sustained
             ? "Too much background noise. Try Record word."
-            : "Too quiet or short. Say it again.",
+            : recording
+              ? "Too quiet or short. Tap Record word to retry."
+              : "Too quiet or short. Say it again.",
         );
         return;
       }
@@ -162,10 +193,10 @@ export async function listen(
         void classify(x).then((c) => {
           if (c && !closed) onWord(c);
         });
-      else if (templates.length < 6) {
-        templates.push(x);
-        if (templates.length === 6) onLearn?.(templates);
-        if (!closed) progress(templates.length);
+      else if (waiting()) {
+        pending = x;
+        review?.(true);
+        hint("Recorded. Keep this take or try again.");
       } else {
         const c = match(x, templates);
         if (c) onWord(c);
@@ -174,6 +205,7 @@ export async function listen(
     }, 20);
     return {
       manual,
+      confirm,
       close: () => {
         closed = true;
         clearInterval(timer);

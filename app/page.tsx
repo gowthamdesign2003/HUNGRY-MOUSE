@@ -177,7 +177,9 @@ export default function Home() {
     input.voice = { remaining: null, sprint: nextRun.current };
     nextRun.current = false;
   }
+  const [takeReady, review] = useState(false);
   async function connect(training = false) {
+    review(false);
     if (mic === 6) {
       enable(false);
       disconnect();
@@ -233,6 +235,9 @@ export default function Home() {
             }
             configure(true);
           }
+        },
+        (ready) => {
+          if (id === generation.current) review(ready);
         },
       );
       if (id === generation.current) listener.current = release;
@@ -528,7 +533,7 @@ export default function Home() {
                 </p>
                 <button className="secondary" onClick={() => connect(true)}>
                   <Mic />
-                  {profile ? "Retrain voice" : "Train and save"}
+                  {profile ? "Retrain voice" : "Start training"}
                 </button>
                 {profile && (
                   <button className="underline" onClick={forget}>
@@ -592,18 +597,32 @@ export default function Home() {
                 <p role="status">{hint}</p>
                 {calibrating && listening && (
                   <>
-                    <p>
-                      Pause after each word. If it gets stuck, tap Record word
-                      and speak once within 1.5 seconds. Audio stays on this
-                      device.
-                    </p>
-                    <button
-                      className="secondary"
-                      disabled={hint.startsWith("Recording now")}
-                      onClick={() => listener.current?.manual()}
-                    >
-                      Record word
-                    </button>
+                    <div className="flex flex-wrap justify-center gap-3">
+                      <button
+                        className="secondary disabled:opacity-60"
+                        disabled={hint.startsWith("Recording now")}
+                        onClick={() => listener.current?.manual()}
+                      >
+                        <Mic />
+                        {takeReady
+                          ? "Record again"
+                          : hint.startsWith("Recording now")
+                            ? "Recording…"
+                            : "Record word"}
+                      </button>
+                      {takeReady && (
+                        <button
+                          className="secondary live"
+                          onClick={() => listener.current?.confirm()}
+                        >
+                          {mic === 5
+                            ? round
+                              ? "Finish"
+                              : "Save voice"
+                            : "Next"}
+                        </button>
+                      )}
+                    </div>
                   </>
                 )}
                 {mic === -2 && (

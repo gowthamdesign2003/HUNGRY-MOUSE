@@ -1,22 +1,18 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-const browser = await chromium.launch({
-  args: [
-    "--use-fake-device-for-media-stream",
-    "--use-fake-ui-for-media-stream",
-    "--use-file-for-fake-audio-capture=" + resolve(process.argv[2]) + "%noloop",
-  ],
-});
+import { setupAudio, train } from "./speech.mjs";
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror", console.error);
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
+  await setupAudio(page);
   await page.goto(process.env.GAME_URL || "http://127.0.0.1:3018");
   await click("Voice setup");
-  await click("Train and save");
+  await click("Start training");
+  await train(page, "Save voice");
   await page.getByText(/Voice saved/).waitFor();
   await click("Close");
   await page.getByRole("button", { name: "Voice on" }).waitFor();
@@ -25,6 +21,7 @@ try {
   await click("Turn voice on");
   await click("Play");
   await page.getByRole("button", { name: "Disable voice" }).waitFor();
+  await page.evaluate(() => window.speak(6));
   await page.getByText("1 / 10").waitFor({ timeout: 5000 });
   await click("Pause");
   await click("Menu");

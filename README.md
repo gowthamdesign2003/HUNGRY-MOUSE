@@ -15,9 +15,9 @@ Collect all ten wedges, then approach the hole at the top right. Stay clear of t
 | Stop | Release keys | Release direction | Stop clears movement and sprint |
 | Pause | Escape | Pause button | Use pause button |
 
-On the home screen choose **Voice setup → Train and save**, allow microphone access and wait for the first prompt. After training, close the panel and press **Play**. The mic turns off between training and play. After a page reload, select **My voice → Turn voice on** before playing, or tap the mic in the kitchen. Use the home screen voice panel to retrain or delete the saved profile. Training directly in the kitchen without a saved profile lasts for this page session only.
+On the home screen choose **Voice setup → Start training**, allow microphone access and wait for the first prompt. Tap **Record word**, say the word once within 1.5 seconds, then choose **Record again** or **Next**. Only the sixth confirmation, **Save voice**, saves the profile. In the kitchen choose **Finish** for session-only training. After training, close the panel and press **Play**. The mic turns off between training and play. After a page reload, select **My voice → Turn voice on** before playing, or tap the mic in the kitchen. Use the home screen voice panel to retrain or delete the saved profile. Training directly in the kitchen without a saved profile lasts for this page session only.
 
- Say each prompted word once with a short silence between words. Watch the input meter. If a word stalls, tap **Record word** and say it once within 1.5 seconds. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Each spoken direction moves one short step and stops automatically. Repeat it to keep moving. If a wedge is close and straight ahead, the mouse goes to it. Try saying Up once from the starting position. Say Run and then a direction for a single longer step. Stop cancels a step or a pending sprint. For manual override use the keys or tap a direction. Toggle the kitchen mic to switch between voice and manual play. Running close to the cat and loud sounds while the mic is active can raise alert even outside its sight cone.
+Watch the input meter. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Each spoken direction moves one short step and stops automatically. Repeat it to keep moving. If a wedge is close and straight ahead, the mouse goes to it. Try saying Up once from the starting position. Say Run and then a direction for a single longer step. Stop cancels a step or a pending sprint. For manual override use the keys or tap a direction. Toggle the kitchen mic to switch between voice and manual play. Running close to the cat and loud sounds while the mic is active can raise alert even outside its sight cone.
 
 ## Implementation
 
@@ -41,7 +41,7 @@ Tests cover a complete three-star route, cabinet collision, sight occlusion, noi
 
 ### Voice regression test
 
-Run the following on macOS with the game on port 3018. Chromium uses a synthetic WAV as microphone input. The test checks calibration, the seven spoken actions and a pickup without keyboard input. Add `--manual` to the last command to test the timed recording button for the first word.
+Run the following on macOS with the game on port 3018. Chromium uses a synthetic WAV as microphone input. The test checks calibration, the seven spoken actions and a pickup without keyboard input. Both tests repeat the first recording and explicitly confirm each word.
 
 ```sh
 say -v Samantha -o /tmp/hmvoice.wav --data-format=LEI16@44100 '[[slnc 1400]] up [[slnc 1650]] down [[slnc 650]] left [[slnc 650]] right [[slnc 650]] stop [[slnc 650]] run [[slnc 900]] up [[slnc 1200]] stop [[slnc 600]] right [[slnc 900]] down [[slnc 600]] left [[slnc 600]] run [[slnc 600]] stop [[slnc 1600]]'

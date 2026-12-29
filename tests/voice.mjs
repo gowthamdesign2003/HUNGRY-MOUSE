@@ -1,26 +1,22 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-const browser = await chromium.launch({
-  args: [
-    "--use-fake-device-for-media-stream",
-    "--use-fake-ui-for-media-stream",
-    "--use-file-for-fake-audio-capture=" + resolve(process.argv[2]) + "%noloop",
-  ],
-});
+import { setupAudio, train } from "./speech.mjs";
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   page.on("pageerror", console.error);
+  await setupAudio(page);
   await page.goto(process.env.GAME_URL || "http://127.0.0.1:3018");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.locator("canvas").waitFor();
   await page.getByText("1s", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Enable voice" }).click();
-  if (process.argv.includes("--manual")) {
-    await page.getByRole("button", { name: "Record word" }).click();
-    await page.getByText(/2\/6 · Say/).waitFor({ timeout: 3000 });
-    console.log("Manual recording advanced to Down");
-  }
+  await train(page, "Finish");
+  await page.getByRole("button", { name: "Disable voice" }).waitFor();
+  await page.evaluate(() => {
+    for (let i = 6; i < 13; i++)
+      setTimeout(() => window.speak(i), 1200 * (i - 6));
+  });
   const words = [];
   let previous = "",
     pickup = false;
