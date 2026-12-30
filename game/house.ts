@@ -6,7 +6,7 @@ export type Controls = {
   noise: number;
   paused: boolean;
   run: boolean;
-  voice?: { remaining: number | null; sprint: boolean };
+  voice?: boolean;
 };
 export type Status = {
   count: number;
@@ -201,28 +201,11 @@ export function createHouse() {
     if (c.paused || s.result || dt <= 0) return;
     elapsed += dt;
     s.time = Math.floor(elapsed);
-    const { x, y: z } = c.dir,
-      move = c.voice,
-      run = move?.sprint ?? c.run;
-    if (move && move.remaining === null) {
-      let nearest = Infinity;
-      food.forEach(([a, b], i) => {
-        const dx = a - s.x,
-          dz = b - s.z,
-          along = dx * x + dz * z;
-        if (
-          !(s.mask & (1 << i)) &&
-          along > 0 &&
-          Math.abs(dx * z - dz * x) < 0.72
-        )
-          nearest = Math.min(nearest, along);
-      });
-      move.remaining =
-        nearest <= (run ? 3.8 : 2.45) ? nearest : run ? 3.6 : 1.2;
-    }
-    const travel =
-      Math.min(move?.remaining ?? Infinity, dt * (run ? 6 : 3.65)) /
-      Math.max(1, Math.hypot(x, z));
+    const {
+      dir: { x, y: z },
+      run,
+    } = c;
+    const travel = (dt * (run ? 6 : 3.65)) / Math.max(1, Math.hypot(x, z));
     if (x || z) {
       mover.computeColliderMovement(collider, {
         x: x * travel,
@@ -234,13 +217,10 @@ export function createHouse() {
       s.z += delta.z;
       body.setNextKinematicTranslation({ x: s.x, y: 0.45, z: s.z });
       world.step();
-      if (move) {
-        move.remaining = (move.remaining ?? 0) - Math.hypot(delta.x, delta.z);
-        if (move.remaining < 0.001 || Math.hypot(delta.x, delta.z) < 0.0001) {
-          c.voice = undefined;
-          c.dir = { x: 0, y: 0 };
-          c.run = false;
-        }
+      if (c.voice && Math.hypot(delta.x, delta.z) < 0.0001) {
+        c.voice = false;
+        c.dir = { x: 0, y: 0 };
+        c.run = false;
       }
     }
     const p: Pair = [s.x, s.z];

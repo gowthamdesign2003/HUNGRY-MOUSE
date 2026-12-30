@@ -22,6 +22,33 @@ export function match(x: number[], templates: number[][]) {
     ? commands[ranked[0].i]
     : undefined;
 }
+// Compare speech so far with the beginnings of saved words at several
+// speaking rates. A close race waits for more audio or the full-word matcher.
+export function prefixMatch(sample: number[][], templates: number[][]) {
+  if (sample.length < 9 || templates.length !== commands.length) return;
+  const scores = templates
+    .map((t, i) => {
+      let best = Infinity;
+      for (let length = 6; length <= 32; length += 2) {
+        let cost = 0;
+        for (let j = 0; j < 12; j++) {
+          const frame = sample[Math.floor((j * sample.length) / 12)];
+          const offset = 32 * Math.floor((j * length) / 12);
+          for (let b = 0; b < 32; b++) cost += (frame[b] - t[offset + b]) ** 2;
+          if (cost >= best) break;
+        }
+        best = Math.min(best, cost);
+      }
+      return { word: commands[i], cost: best / 12 };
+    })
+    .sort((a, b) => a.cost - b.cost);
+  const first = scores[0];
+  if (
+    first.cost < 0.22 &&
+    first.cost < scores[1].cost * (first.word === "Stop" ? 0.78 : 0.64)
+  )
+    return first.word;
+}
 export type Session = {
   close: () => void;
   manual: () => void;
@@ -82,7 +109,11 @@ export async function listen(
       until = 0,
       manualEnd = 0,
       last = performance.now();
+    let candidate: Command | undefined;
+    let dispatched = false;
     const reset = () => {
+      candidate = undefined;
+      dispatched = false;
       frames = [];
       silence = 0;
       manualEnd = 0;
@@ -151,6 +182,27 @@ export async function listen(
         });
         const norm = Math.hypot(...bands) || 1;
         frames.push({ rms, bands: bands.map((v) => v / norm) });
+        if (
+          !manualEnd &&
+          !classify &&
+          !dispatched &&
+          frames.length >= 10 &&
+          frames.length % 2 === 0
+        ) {
+          const cutoff = Math.max(
+            gate,
+            0.06 * Math.max(...frames.map((f) => f.rms)),
+          );
+          const word = prefixMatch(
+            frames.filter((f) => f.rms >= cutoff).map((f) => f.bands),
+            templates,
+          );
+          if (word && candidate === word) {
+            dispatched = true;
+            onWord(word);
+          }
+          candidate = word;
+        }
       } else {
         silence++;
         if (!frames.length)
@@ -171,6 +223,10 @@ export async function listen(
             (silence * pollMs < endSilenceMs && frames.length < maxFrames)
       )
         return;
+      if (dispatched) {
+        reset();
+        return;
+      }
       const peak = Math.max(...frames.map((f) => f.rms));
       const min = Math.max(0.00008, peak * 0.06, manualEnd ? 0 : gate);
       const sample = frames.filter((f) => f.rms >= min).map((f) => f.bands);

@@ -134,11 +134,11 @@ export default function Home() {
     o.start();
     o.stop(a.currentTime + 0.21);
   }
-  const nextRun = useRef(false);
+
   function cancelVoice() {
-    nextRun.current = false;
     if (control.current.voice) {
-      control.current.voice = undefined;
+      control.current.voice = false;
+      control.current.run = false;
       control.current.dir = vectors.Stop;
     }
   }
@@ -177,14 +177,9 @@ export default function Home() {
       stop();
       return;
     }
-    if (c === "Run") {
-      nextRun.current = true;
-      return;
-    }
-    input.run = false;
-    input.dir = vectors[c];
-    input.voice = { remaining: null, sprint: nextRun.current };
-    nextRun.current = false;
+    input.voice = true;
+    if (c === "Run") input.run = true;
+    else input.dir = vectors[c];
   }
   const [takeReady, review] = useState(false);
   async function connect(training = false) {
@@ -608,10 +603,9 @@ export default function Home() {
                 </p>
                 <p>
                   Choose Voice setup on the home screen to teach six commands.
-                  Each direction moves one step and stops automatically. Nearby
-                  cheese straight ahead is collected for you. Say Run before a
-                  direction for one longer step, or Stop to cancel. Running and
-                  loud sounds can alert the cat.
+                  Say a direction to keep moving. Say another to turn, Run to
+                  sprint, or Stop to halt and clear sprint. Running and loud
+                  sounds can alert the cat.
                 </p>
                 <p className="text-amber-200">
                   ★ Escape　★ Stay unseen and quiet　★ Finish in 3 minutes

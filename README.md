@@ -15,19 +15,19 @@ Two cats, two dogs and two people patrol the house and garden. Orange cones show
 | Action | Keyboard | Touch | Voice |
 | --- | --- | --- | --- |
 | Move | Arrows or WASD | Hold a direction | Up, Down, Left, Right |
-| Sprint | Hold Shift | Hold footprints while moving | Say Run before a direction for one longer step |
+| Sprint | Hold Shift | Hold footprints while moving | Run speeds up movement until Stop |
 | Stop | Release keys | Release direction | Stop clears movement and sprint |
 | Zoom | + / − or scroll wheel | + / − buttons | Use buttons |
 | Pause | Escape | Pause button | Use pause button |
 
 On the home screen choose **Voice setup → Start training**, allow microphone access and wait for the first prompt. Tap **Record word**, say the word once within 1.5 seconds, then choose **Record again** or **Next**. Only the sixth confirmation, **Save voice**, saves the profile. In the house choose **Finish** for session-only training. After training, close the panel and press **Play**. The mic turns off between training and play. After a page reload, select **My voice → Turn voice on** before playing, or tap the mic in the house. Use the home screen voice panel to retrain or delete the saved profile. Training directly in the house without a saved profile lasts for this page session only.
 
-Watch the input meter. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Each spoken direction moves one short step and stops automatically. Repeat it to keep moving. If a wedge is close and straight ahead, the mouse goes to it. Try saying Up once from the starting position. Say Run and then a direction for a single longer step. Stop cancels a step or a pending sprint. For manual override use the keys or tap a direction. Toggle the in-game mic to switch between voice and manual play. Running close to guards and loud sounds while the mic is active can raise alert even outside their sight cones.
+Watch the input meter. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Say a direction once to move continuously. Turn with another direction, or say Stop to halt and clear sprint. A wall also ends movement. Run can be spoken before or during movement. The listener compares partial speech with the six saved patterns every 20 ms after its first 100 ms of input. Two confident matches can trigger movement while you are speaking. Ambiguous words use full-word matching. For manual override use the keys or tap a direction. Toggle the in-game mic to switch between voice and manual play. Running close to guards and loud sounds while the mic is active can raise alert even outside their sight cones.
 
 ## Implementation
 
 - Next.js App Router, strict TypeScript, Tailwind and Framer Motion render the menu, controls and dialogs. The 3D stage loads on Play and requires WebGL 2. React Three Fiber renders Three.js models with a Drei perspective camera. Scroll to zoom. Walls near the camera path fade as you pass behind them.
-- `game/house.ts` defines room geometry, guard paths, sight tests, bounded voice steps and scoring. Rapier WASM moves a kinematic ball against solid 3D colliders in steps of at most 1/60 second. Movement stays on a single floor. Patrols follow predefined routes.
+- `game/house.ts` defines room geometry, guard paths, sight tests, continuous voice movement and scoring. Rapier WASM moves a kinematic ball against solid 3D colliders in steps of at most 1/60 second. Movement stays on a single floor. Patrols follow predefined routes.
 - `game/models.ts` builds original meshes and articulated characters. `game/scene.tsx` handles animation, shadows, camera tracking, guard cones and pickups. `game/map.tsx` projects the same layout into a HUD map.
 - Static furnishings are merged in spatial groups so off-camera geometry can be culled. Rendering caps pixel ratio at 1.35 and reduces it on slow frames. Shadow updates run every third frame at normal quality and paused scenes render on demand. These are design choices for lightweight laptops. Run `CAPTURE=1 npm run smoke` to measure a short opening-view sample and save local screenshots. This is not a sustained battery or thermal benchmark.
 - `voice/listener.ts` uses local Web Audio analysis and template matching. Home screen training stores six spectral templates in localStorage for this browser and origin. If storage is unavailable, calibration only lasts for this session. No recordings, external speech services, accounts or paid APIs. This prototype can miss words or confuse similar sounds. The mic is still active during pause until disconnected. Real speech accuracy has not been measured.
@@ -53,6 +53,7 @@ Run the following on macOS with the game on port 3018. Chromium uses a synthetic
 ```sh
 say -v Samantha -o /tmp/hmvoice.wav --data-format=LEI16@44100 '[[slnc 1400]] up [[slnc 1650]] down [[slnc 650]] left [[slnc 650]] right [[slnc 650]] stop [[slnc 650]] run [[slnc 900]] up [[slnc 1200]] stop [[slnc 600]] right [[slnc 900]] down [[slnc 600]] left [[slnc 600]] run [[slnc 600]] stop [[slnc 1600]]'
 node tests/voice.mjs /tmp/hmvoice.wav
+node tests/voice.mjs /tmp/hmvoice.wav --directions
 node tests/profile.mjs /tmp/hmvoice.wav
 ```
 

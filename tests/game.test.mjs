@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHouse, ready, sight } from "../game/house.ts";
-import { features, match } from "../voice/listener.ts";
+import { features, match, prefixMatch } from "../voice/listener.ts";
 await ready();
 const controls = () => ({
   dir: { x: 0, y: 0 },
@@ -9,15 +9,18 @@ const controls = () => ({
   run: false,
   paused: false,
 });
-test("one voice step collects the first cheese and stops", () => {
+test("voice continues past cheese until stopped", () => {
   const h = createHouse(),
     c = controls();
   c.dir.y = -1;
-  c.voice = { remaining: null, sprint: false };
-  for (let i = 0; i < 90; i++) h.tick(c, 1 / 60);
+  c.voice = true;
+  for (let i = 0; i < 60; i++) h.tick(c, 1 / 60);
   assert.equal(h.s.count, 1);
-  assert.ok(Math.abs(h.s.z - 4.8) < 0.01);
-  assert.equal(c.voice, undefined);
+  assert.ok(h.s.z < 4);
+  c.dir = { x: 0, y: 0 };
+  const stopped = h.s.z;
+  for (let i = 0; i < 20; i++) h.tick(c, 1 / 60);
+  assert.equal(h.s.z, stopped);
   h.dispose();
 });
 test("Rapier wall collision, sight clipping and pause", () => {
@@ -171,20 +174,29 @@ test("locked gate and independent star bonuses", () => {
     h.dispose();
   }
 });
-test("voice steps are bounded and stop against walls", () => {
+test("continuous voice movement stops at walls", () => {
   for (const fps of [20, 60, 120]) {
     const h = createHouse(),
       c = controls();
     c.dir.x = 1;
-    c.voice = { remaining: null, sprint: false };
-    for (let i = 0; i < fps; i++) h.tick(c, 1 / fps);
-    assert.ok(Math.abs(h.s.x - 1.2) < 0.001);
-    assert.equal(c.voice, undefined);
-    c.dir = { x: 1, y: 0 };
-    c.voice = { remaining: null, sprint: true };
+    c.voice = true;
     for (let i = 0; i < fps; i++) h.tick(c, 1 / fps);
     assert.ok(Math.abs(h.s.x - (3.5 - 0.16 - 0.4 - 0.015)) < 0.01);
-    assert.equal(c.voice, undefined);
+    assert.equal(c.voice, false);
     h.dispose();
+  }
+});
+test("partial speech needs a distinctive prefix before early movement", () => {
+  const frames = Array.from({ length: 6 }, (_, i) =>
+    Array.from({ length: 32 }, (_, b) => Number(i === b)),
+  );
+  const templates = frames.map((v) => features([v]));
+  for (const i of [0, 1, 2, 3, 4, 5]) {
+    const prefix = Array(12).fill(frames[i]);
+    assert.equal(
+      prefixMatch(prefix, templates),
+      ["Up", "Down", "Left", "Right", "Stop", "Run"][i],
+    );
+    assert.equal(prefixMatch(prefix, Array(6).fill(templates[i])), undefined);
   }
 });
