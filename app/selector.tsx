@@ -1,31 +1,6 @@
-import {
-  Star,
-  ArrowLeft,
-  Footprints,
-  BedDouble,
-  Flower2,
-  Cat,
-  Armchair,
-  Dog,
-  Bath,
-  Moon,
-  KeyRound,
-  House,
-} from "lucide-react";
+import { Star, ArrowLeft } from "lucide-react";
 import { motion } from "framer-motion";
 import { stages } from "../game/stages";
-const icons = [
-  Footprints,
-  BedDouble,
-  Flower2,
-  Cat,
-  Armchair,
-  Dog,
-  Bath,
-  Moon,
-  KeyRound,
-  House,
-];
 export default function Selector({
   scores,
   back,
@@ -54,7 +29,6 @@ export default function Selector({
         </header>
         <div className="stage-grid">
           {stages.map((level, i) => {
-            const Icon = icons[i];
             return (
               <button
                 key={level.name}
@@ -63,10 +37,15 @@ export default function Selector({
                 aria-label={`Stage ${i + 1} ${level.name}`}
               >
                 <span className="stage-no">{i + 1}</span>
-                <Icon className="emblem" />
+                <img
+                  alt=""
+                  src={`/places/${i + 1}.jpg`}
+                  width="512"
+                  height="336"
+                />
                 <span>{level.name}</span>
                 <small>
-                  {i === 0 ? "Tutorial" : level.food.length + " cheese"}
+                  {i === 0 ? "Tutorial" : level.food.length + " wedges"}
                 </small>
                 <span className="flex gap-1">
                   {[1, 2, 3].map((n) => (

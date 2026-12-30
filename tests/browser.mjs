@@ -34,14 +34,31 @@ try {
   }
   await click("Stage 1 First Steps");
   await page.locator(".loading").waitFor({ state: "hidden" });
+  if (process.env.CAPTURE) {
+    await page.waitForTimeout(550);
+    await page.screenshot({ path: "cottage-test.png" });
+  }
   await page.keyboard.down("ArrowUp");
   await page.getByText("Cheese secured!").waitFor();
   await page.keyboard.up("ArrowUp");
   await click("Next stage");
-  await page.getByText("2 · Bedroom Break").waitFor();
+  await page.getByText("2 · Starlight Inn").waitFor();
   await click("Pause");
   await click("Select stage");
   await page.getByText("3/30").waitFor();
+  for (let i = 3; i < 10; i++) {
+    await page
+      .locator(".stage-card")
+      .nth(i - 1)
+      .click();
+    await page.locator("canvas").waitFor();
+    await page.locator(".loading").waitFor({ state: "hidden" });
+    await page.getByText("1s", { exact: true }).waitFor();
+    if (process.env.CAPTURE)
+      await page.screenshot({ path: "place" + i + "-test.png" });
+    await click("Pause");
+    await click("Select stage");
+  }
   await click("Stage 10 Midnight House");
   await page.locator("canvas").waitFor();
   await page.locator(".loading").waitFor({ state: "hidden" });

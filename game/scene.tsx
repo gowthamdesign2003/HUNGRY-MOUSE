@@ -1,17 +1,10 @@
-import { stages, type Level } from "./stages";
+import { type Level } from "./stages";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { character, interior, wall, wedge } from "./models";
-import {
-  createHouse,
-  ready,
-  walls,
-  sight,
-  type Controls,
-  type Status,
-} from "./house";
+import { createHouse, ready, sight, type Controls, type Status } from "./house";
 type Props = {
   level: Level;
   input: Controls;
@@ -32,13 +25,45 @@ function glow() {
   return new T.CanvasTexture(canvas);
 }
 function build(level: Level) {
-  const { food, traps } = level;
+  const { food, walls } = level;
   const sim = createHouse(level),
     root = new T.Group();
   const mouse = character("mouse"),
-    panels = walls.map(wall);
-  root.add(interior(traps, level === stages[0]), ...panels, mouse.group);
+    panels = walls.map((rect) => wall(rect, level));
+  root.add(interior(level), ...panels, mouse.group);
   const tex = glow();
+  const portal = new T.Mesh(
+    new T.PlaneGeometry(2.18, 2.28),
+    new T.MeshBasicMaterial({
+      color: "#57ffcc",
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
+  );
+  portal.position.set(level.exit[0], 1.2, level.exit[1]);
+  root.add(portal);
+  const burst = new T.InstancedMesh(
+    new T.OctahedronGeometry(0.104),
+    new T.MeshBasicMaterial({ color: "#ffdb41" }),
+    16,
+  );
+  burst.frustumCulled = false;
+  const spark = new T.Object3D();
+  let collected = -1;
+  root.add(burst);
+  const snow = level.theme === "frost";
+  const motes = new T.InstancedMesh(
+    new T.SphereGeometry(0.042, 5, 4),
+    new T.MeshBasicMaterial({
+      color: snow ? "#efffff" : level.theme === "grove" ? "#ffd9ef" : "#ffdb85",
+      transparent: true,
+      opacity: 0.76,
+    }),
+    snow ? 340 : 65,
+  );
+  motes.frustumCulled = false;
+  root.add(motes);
   const treats = food.map(([x, z]) => {
     const item = wedge(),
       halo = new T.Sprite(
@@ -107,17 +132,55 @@ function build(level: Level) {
       const pos = cone.geometry.attributes.position;
       for (let j = 0; j <= 24; j++) {
         const a = e.angle - 0.55 + (1.1 * j) / 24,
-          r = sight(e.p, a, e.range);
+          r = sight(e.p, a, e.range, level.blocks);
         pos.setXYZ(j + 1, Math.sin(a) * r, 0, Math.cos(a) * r);
       }
       pos.needsUpdate = true;
     }
     treats.forEach(({ item, halo }, i) => {
+      if (item.visible && s.mask & (1 << i)) {
+        burst.position.copy(item.position);
+        collected = elapsed;
+      }
       item.visible = halo.visible = !(s.mask & (1 << i));
       item.position.y = 0.61 + 0.13 * Math.sin(3 * elapsed + i);
       item.rotation.y = elapsed * 1.6;
       halo.position.copy(item.position);
     });
+    portal.visible = s.count === food.length;
+    portal.material.opacity = 0.47 + 0.16 * Math.sin(elapsed * 5);
+    const age = elapsed - collected;
+    burst.visible = age < 0.58;
+    if (burst.visible) {
+      for (let i = 0; i < burst.count; i++) {
+        const a = i * 2.4,
+          r = age * (1.45 + (i % 4) * 0.66);
+        spark.position.set(
+          Math.sin(a) * r,
+          (4 + (i % 3)) * age - 7 * age * age,
+          Math.cos(a) * r,
+        );
+        spark.rotation.set(age * 8, a, age * 6);
+        spark.scale.setScalar(1 - age / 0.58);
+        spark.updateMatrix();
+        burst.setMatrixAt(i, spark.matrix);
+      }
+      burst.instanceMatrix.needsUpdate = true;
+    }
+    for (let i = 0; i < motes.count; i++) {
+      const phase = elapsed * 0.76 + i * 33.21;
+      spark.position.set(
+        Math.sin(i * 613) * 13 + Math.sin(phase) * 0.6,
+        snow
+          ? 6 - ((i * 2.38 + elapsed * 1.65) % 6)
+          : 1.85 + Math.sin(phase) * 1.35,
+        Math.cos(i * 38) * 12 - 3,
+      );
+      spark.scale.setScalar(snow ? 1 : 0.76 + 0.56 * Math.cos(phase * 2));
+      spark.updateMatrix();
+      motes.setMatrixAt(i, spark.matrix);
+    }
+    motes.instanceMatrix.needsUpdate = true;
     panels.forEach((mesh, i) => {
       const [x, z, w, d] = walls[i];
       const occluded =
@@ -168,6 +231,7 @@ function build(level: Level) {
       tex.dispose();
       root.traverse((o) => {
         if (o instanceof T.Mesh || o instanceof T.Sprite) {
+          if (o instanceof T.InstancedMesh) o.dispose();
           if (o instanceof T.Mesh) o.geometry.dispose();
           o.material.dispose();
         }
@@ -224,7 +288,7 @@ function House({ level, input, report, zoom }: Props) {
         castShadow
         position={[-9, 21, 9]}
         intensity={2.15}
-        color="#fff0cf"
+        color={level.sun}
         shadow-mapSize={[1536, 1536]}
         shadow-camera-left={-23}
         shadow-camera-right={23}

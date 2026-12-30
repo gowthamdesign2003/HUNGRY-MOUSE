@@ -489,7 +489,7 @@ export default function Home() {
               <Minus />
             </button>
           </div>
-          {!ready && <div className="loading">Sneaking into the house…</div>}
+          {!ready && <div className="loading">Sneaking in…</div>}
           <div className="hud">
             <div className="pill">
               <i className="cheese" />
@@ -512,7 +512,7 @@ export default function Home() {
                   ) : hud.hidden ? (
                     "Hidden"
                   ) : (
-                    "Garden gate ↑"
+                    "Green exit on map"
                   )}
                 </div>
               )}
@@ -537,7 +537,7 @@ export default function Home() {
               {index !== 0
                 ? level.tip
                 : hud.count === goal
-                  ? "Keep going ↑ through the garden gate!"
+                  ? "Keep going ↑ through the gate!"
                   : hud.count > 0
                     ? "Nice! Follow the arrows ↑ to collect the rest."
                     : mic === 6
@@ -646,8 +646,7 @@ export default function Home() {
                 <h2>How to play</h2>
                 <p>
                   Collect every glowing wedge marked on the map. Escape through
-                  the garden gate at the top of the map. Scroll or use + and −
-                  to zoom.
+                  the gate marked on the map. Scroll or use + and − to zoom.
                 </p>
                 <p>
                   Move with WASD, arrow keys or touch. Hold Shift or the

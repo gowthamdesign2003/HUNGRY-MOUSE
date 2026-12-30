@@ -498,7 +498,9 @@ strong {
   background: linear-gradient(150deg, #425a93, #19264c);
   border: 2px solid #6783bb;
   border-radius: 22px;
-  padding: clamp(14px, 3.2vh, 30px) 2px 16px;
+  overflow: hidden;
+  padding: 0 0 12px;
+  gap: 6px;
   box-shadow:
     inset 0 3px #ffffff22,
     0 5px #0a1027;
@@ -515,15 +517,22 @@ strong {
 }
 .stage-no {
   position: absolute;
-  left: 9%;
+  left: 6%;
   top: 6%;
-  color: #ffdb67;
+  color: #ffda65;
+  background: #101931ed;
+  border: 2px solid #ffdd76;
+  border-radius: 50%;
+  width: 1.62em;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 5px #15102e50;
 }
-.emblem {
-  width: clamp(32px, 6.5vmin, 70px);
-  height: auto;
-  color: #ffda70;
-  filter: drop-shadow(0 4px #15224b);
+.stage-card img {
+  width: 100%;
+  height: clamp(75px, 18vh, 147px);
+  object-fit: cover;
 }
 .stage-board p {
   margin-top: 3.5vh;
@@ -550,7 +559,7 @@ strong {
     gap: 12px;
   }
   .stage-card {
-    padding: 12px 0;
+    padding: 0 0 12px;
     gap: 5px;
     font-size: 18px;
   }
@@ -558,8 +567,8 @@ strong {
   .stage-card:nth-last-child(2) {
     margin-bottom: 4px;
   }
-  .stage-card .emblem {
-    width: 32px;
+  .stage-card img {
+    height: 105px;
   }
   .stage-board p {
     margin-bottom: 18px;

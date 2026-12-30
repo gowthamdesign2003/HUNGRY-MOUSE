@@ -1,10 +1,23 @@
 # HUNGRY MOUSE
 
-Chapter 1 contains ten selectable missions in one 3D house. Choose **Play → First Steps** for a safe tutorial. Hold Up, W or the up arrow on the touch pad, or say “Up” once with voice enabled. Follow the arrows through three wedges and the gate. There are no guards or traps in this stage.
+Chapter 1 contains ten selectable 3D locations. Choose **Play → First Steps** for a safe tutorial. Hold Up, W or the up arrow on the touch pad, or say “Up” once with voice enabled. Follow the arrows through three wedges and the gate. There are no guards or traps in this stage.
 
 ![Stage selector](docs/stages.png)
 
 All stages are available immediately. **Next stage** continues after a win. **Select stage** is available from pause and results. The highest star rating per stage is stored in this browser, up to 30 stars. The missions in `game/stages.ts` introduce turns, traps, cats, dogs and human patrols before the full-house challenge in Stage 10.
+
+| Stage | Location | Route |
+|---|---|---|
+| 1 | First Steps | Follow the arrows from the cottage tea room through the pantry. |
+| 2 | Starlight Inn | Turn left into the twin suite and head for the attic. |
+| 3 | Orchard Run | Cross the flower beds and skirt the fountain. |
+| 4 | Sugar Bakery | Sneak past the cat between the café and bakehouse. |
+| 5 | Moon Library | Wind through the archives, study and observatory. |
+| 6 | Pirate Wharf | Cross the docks and find the lighthouse. |
+| 7 | Crystal Spa | Search the sauna, ice room and pools. |
+| 8 | Royal Museum | Loop around the galleries to collect every wedge. |
+| 9 | Frost Castle | Explore both towers and reach the throne room. |
+| 10 | Midnight House | Search the entire house and escape through the garden. |
 
 ![Midnight House with all seven connected areas](docs/midnight-house.png)
 
@@ -12,7 +25,7 @@ All stages are available immediately. **Next stage** continues after a win. **Se
 
 Use Node 22 or 24 and npm. Run `npm ci`, then `npm run dev` and open http://localhost:3000 in Chrome. Microphone access requires localhost or HTTPS.
 
-Start in the central hall and collect the golden cheese wedges shown on the map. The living room and bedroom are on the left, the kitchen and washroom on the right. Take the opening at the north end of the hall to the garden. The sign at the far end marks the exit. The map shows you in white, cheese in yellow, cover in teal and spike traps in red.
+Each location has its own floor plan. Collect every wedge and head to the gate with the white arrow. The exit marker turns green once you have them all. The map shows you in white, cheese in yellow, cover in teal and spike traps in red.
 
 In Stage 10, two cats, two dogs and two people patrol the house and garden. Orange cones show their field of view. Walls and furniture block sight and movement. Step into a leafy teal circle to hide and clear the alert meter. Contact, red spikes or a full alert meter end the round. Stars reward escape, avoiding all detection including noise, and finishing within three minutes. Time alone never ends a run.
 
@@ -24,14 +37,16 @@ In Stage 10, two cats, two dogs and two people patrol the house and garden. Oran
 | Zoom | + / − or scroll wheel | + / − buttons | Use buttons |
 | Pause | Escape | Pause button | Use pause button |
 
-On the home screen choose **Voice setup → Start training**, allow microphone access and wait for the first prompt. Tap **Record word**, say the word once within 1.5 seconds, then choose **Record again** or **Next**. Only the sixth confirmation, **Save voice**, saves the profile. In the house choose **Finish** for session-only training. After training, close the panel and press **Play**. The mic turns off between training and play. After a page reload, select **My voice → Turn voice on** before playing, or tap the mic in the house. Use the home screen voice panel to retrain or delete the saved profile. Training directly in the house without a saved profile lasts for this page session only.
+On the home screen choose **Voice setup → Start training**, allow microphone access and wait for the first prompt. Tap **Record word**, say the word once within 1.5 seconds, then choose **Record again** or **Next**. Only the sixth confirmation, **Save voice**, saves the profile. During play choose **Finish** for session-only training. After training, close the panel and press **Play**. The mic turns off between training and play. After a page reload, select **My voice → Turn voice on** before playing, or tap the in-game mic. Use the home screen voice panel to retrain or delete the saved profile. Training during play without a saved profile lasts for this page session only.
 
 Watch the input meter. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Say a direction once to move continuously. Turn with another direction, or say Stop to halt and clear sprint. A wall also ends movement. Run can be spoken before or during movement. The listener compares partial speech with the six saved patterns every 20 ms after its first 100 ms of input. Two confident matches can trigger movement while you are speaking. Ambiguous words use full-word matching. For manual override use the keys or tap a direction. Toggle the in-game mic to switch between voice and manual play. Running close to guards and loud sounds while the mic is active can raise alert even outside their sight cones.
 
 ## Implementation
 
+- Room connections, floor finishes, props, hazards and guard routes are defined in `game/stages.ts`. Stage 10 uses the freeform layout in `game/manor.ts`. The renderer, minimap and physics world consume the same location data. Run `node tests/previews.mjs` after installing Chromium to refresh the stage card renders.
+
 - Next.js App Router, strict TypeScript, Tailwind and Framer Motion render the menu, controls and dialogs. The 3D stage loads on Play and requires WebGL 2. React Three Fiber renders Three.js models with a Drei perspective camera. Scroll to zoom. Walls near the camera path fade as you pass behind them.
-- `game/house.ts` defines room geometry, guard paths, sight tests, continuous voice movement and scoring. Rapier WASM moves a kinematic ball against solid 3D colliders in steps of at most 1/60 second. Movement stays on a single floor. Patrols follow predefined routes.
+- `game/house.ts` handles the physics world, patrols, sight tests, continuous voice movement and scoring. Rapier WASM moves a kinematic ball against solid 3D colliders in steps of at most 1/60 second. Movement stays on a single floor. Patrols follow predefined routes.
 - `game/models.ts` builds original meshes and articulated characters. `game/scene.tsx` handles animation, shadows, camera tracking, guard cones and pickups. `game/map.tsx` projects the same layout into a HUD map.
 - Static furnishings are merged in spatial groups so off-camera geometry can be culled. Rendering caps pixel ratio at 1.35 and reduces it on slow frames. Shadow updates run every third frame at normal quality and paused scenes render on demand. These are design choices for lightweight laptops. Run `CAPTURE=1 npm run smoke` to measure a short opening-view sample and save local screenshots. This is not a sustained battery or thermal benchmark.
 - `voice/listener.ts` uses local Web Audio analysis and template matching. Home screen training stores six spectral templates in localStorage for this browser and origin. If storage is unavailable, calibration only lasts for this session. No recordings, external speech services, accounts or paid APIs. This prototype can miss words or confuse similar sounds. The mic is still active during pause until disconnected. Real speech accuracy has not been measured.

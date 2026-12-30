@@ -55,7 +55,7 @@ test("tutorial finishes by holding Up without any hazards", () => {
   assert.equal(h.s.count, 3);
   h.dispose();
 });
-for (const stage of stages.slice(1))
+for (const stage of stages.slice(9))
   test("escape route through " + stage.name, () => {
     const h = createHouse(stage),
       c = controls(),
@@ -211,5 +211,63 @@ test("partial speech needs a distinctive prefix before early movement", () => {
       ["Up", "Down", "Left", "Right", "Stop", "Run"][i],
     );
     assert.equal(prefixMatch(prefix, Array(6).fill(templates[i])), undefined);
+  }
+});
+
+const paths = [
+  [8, 5, 2],
+  [8, 7, 4, 1],
+  [8, 9, 6, 5, 2],
+  [8, 5, 4, 1, 2],
+  [8, 7, 4, 5, 6, 3],
+  [8, 9, 6, 5, 4, 1, 2],
+  [8, 7, 4, 1, 2, 5, 6, 3],
+  [8, 9, 6, 3, 2, 1, 4, 7, 4, 1, 2],
+  [8, 7, 4, 1, 4, 5, 6, 9, 6, 3, 2],
+];
+for (const [index, level] of stages.slice(0, 9).entries()) {
+  test("complete " + level.name + " on its own floor plan", () => {
+    const h = createHouse(level),
+      c = controls();
+    const wait = [0, 0, 0, 0, 90, 0, 72, 18, 180][index];
+    for (let i = 0; i < wait; i++) h.tick(c, 1 / 60);
+    const path = paths[index].map((id) => level.rooms.find((r) => r.id === id));
+    path.push({ x: level.exit[0], z: level.exit[1] });
+    for (const { x, z } of path) {
+      for (let j = 0; j < 180 && !h.s.result; j++) {
+        const dx = x - h.s.x,
+          dz = z - h.s.z,
+          d = Math.hypot(dx, dz);
+        if (d < 0.065) break;
+        c.dir = { x: dx / d, y: dz / d };
+        h.tick(c, 1 / 60);
+      }
+    }
+    assert.equal(h.s.result, "won");
+    assert.equal(h.s.count, level.food.length);
+    h.dispose();
+  });
+}
+test("all ten wall plans are distinct", () =>
+  assert.equal(
+    new Set(stages.map((level) => JSON.stringify(level.walls))).size,
+    10,
+  ));
+test("new locations leave space for the gate, traps, cover and patrols", () => {
+  for (const l of stages.slice(0, 9)) {
+    for (const [points, r] of [
+      [[l.spawn], 0.75],
+      [l.traps, 0.6],
+      [l.routes.flatMap((route) => route.slice(2)), 0.46],
+      [l.hides, 1],
+      [[l.exit], 1.4],
+    ]) {
+      for (const [x, z] of points)
+        for (const [kind, a, b, w, d] of l.fixtures)
+          assert.ok(
+            Math.abs(x - a) >= w / 2 + r || Math.abs(z - b) >= d / 2 + r,
+            l.name + " " + kind,
+          );
+    }
   }
 });
