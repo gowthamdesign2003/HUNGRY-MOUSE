@@ -1,3 +1,4 @@
+import { stages } from "./stages";
 import R from "@dimforge/rapier3d-compat";
 export type Pair = [number, number];
 export type Rect = [number, number, number, number];
@@ -65,18 +66,6 @@ export const blocks: Rect[] = [
   ...walls,
   ...fixtures.map(([, x, z, w, d]): Rect => [x, z, w, d]),
 ];
-export const food: Pair[] = [
-  [0, 4.8],
-  [-6, -7.5],
-  [-12.8, -1.55],
-  [-6, 2.8],
-  [-12.7, 7.8],
-  [6, -2],
-  [13.35, -6.35],
-  [10, 7.9],
-  [-8, -14],
-  [8, -14],
-];
 export const hides: Pair[] = [
   [-5, -1.5],
   [13, -1.5],
@@ -86,14 +75,6 @@ export const hides: Pair[] = [
   [-2.3, -8],
   [-6, -11.7],
   [6, -11.7],
-];
-export const traps: Pair[] = [
-  [-8, -2.45],
-  [7, -6.85],
-  [-10, 8.3],
-  [9, 4.5],
-  [2, -3],
-  [-3, -14],
 ];
 export const exit: Pair = [0, -17];
 export const spawn: Pair = [0, 7];
@@ -165,7 +146,8 @@ let init: Promise<void> | undefined;
 export function ready() {
   return (init ??= R.init());
 }
-export function createHouse() {
+export function createHouse(level = stages[9]) {
+  const { food, traps } = level;
   const world = new R.World({ x: 0, y: 0, z: 0 });
   for (const [x, z, w, d] of blocks)
     world.createCollider(
@@ -181,7 +163,8 @@ export function createHouse() {
   const collider = world.createCollider(R.ColliderDesc.ball(0.4), body);
   const mover = world.createCharacterController(0.015);
   world.step();
-  const enemies = guards();
+  const all = guards();
+  const enemies = level.guards.map((i) => all[i]);
   const s: Status = {
     x: 0,
     z: 7,

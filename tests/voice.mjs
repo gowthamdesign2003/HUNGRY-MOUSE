@@ -14,6 +14,7 @@ try {
   await setupAudio(page);
   await page.goto(process.env.GAME_URL || "http://127.0.0.1:3018");
   await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Stage 10 Midnight House" }).click();
   await page.locator("canvas").waitFor();
   await page.locator(".loading").waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Enable voice" }).click();

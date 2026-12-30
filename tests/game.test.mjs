@@ -1,3 +1,4 @@
+import { stages } from "../game/stages.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHouse, ready, sight } from "../game/house.ts";
@@ -43,77 +44,89 @@ test("templates reject ambiguous sounds", () => {
   assert.equal(match(samples[3], samples), "Right");
   assert.equal(match(Array(1024).fill(0), samples), undefined);
 });
-test("whole house route", () => {
-  const h = createHouse(),
-    c = controls(),
-    rooms = new Set();
-  // Let the hall patrol pass before leaving the entrance.
-  for (let i = 0; i < 1494; i++) h.tick(c, 1 / 60);
-  const path = [
-    [0, 4.8],
-    [0, 5],
-    [-5, 5],
-    [-6, 2.8],
-    [-6, 7.48],
-    [-12.7, 7.48],
-    [-5, 7.48],
-    [-5, 5],
-    [0, 5],
-    [5, 5],
-    [7, 7.9],
-    [10, 7.9],
-    [7, 7.8],
-    [6, 5],
-    [0, 5],
-    [0, -5],
-    [-6, -5],
-    [-6, -7.5],
-    [-6, -1.4],
-    [-12.8, -1.55],
-    [-6, -1.4],
-    [-5, -5],
-    [0, -5],
-    [6, -5],
-    [6, -2],
-    [13.4, -2],
-    [13.35, -6.35],
-    [13.3, -7.6],
-    [5, -7.6],
-    [5, -5],
-    [0, -5],
-    [0, -11],
-    [0, -15.6],
-    [-8, -15.6],
-    [-8, -14],
-    [-8, -15.6],
-    [8, -15.6],
-    [8, -14],
-    [8, -15.6],
-    [0, -15.6],
-    [0, -17],
-  ];
-  for (const [x, z] of path) {
-    for (let i = 0; i < 300 && !h.s.result; i++) {
-      const dx = x - h.s.x,
-        dz = z - h.s.z,
-        d = Math.hypot(dx, dz);
-      if (d < 0.065) break;
-      c.dir = { x: dx / d, y: dz / d };
-      h.tick(c, 1 / 60);
-      rooms.add(h.s.room);
-    }
-    if (h.s.result === "won") break;
-    assert.ok(
-      Math.hypot(h.s.x - x, h.s.z - z) < 0.08,
-      JSON.stringify({ target: [x, z], ...h.s }),
-    );
-  }
+test("tutorial finishes by holding Up without any hazards", () => {
+  const h = createHouse(stages[0]),
+    c = controls();
+  assert.equal(h.enemies.length + stages[0].traps.length, 0);
+  c.dir.y = -1;
+  for (let i = 0; i < 480; i++) h.tick(c, 1 / 60);
   assert.equal(h.s.result, "won");
-  assert.equal(rooms.size, 7);
-  assert.equal(h.s.count, 10);
-  assert.equal(h.s.stars, 2);
+  assert.equal(h.s.stars, 3);
+  assert.equal(h.s.count, 3);
   h.dispose();
 });
+for (const stage of stages.slice(1))
+  test("escape route through " + stage.name, () => {
+    const h = createHouse(stage),
+      c = controls(),
+      rooms = new Set();
+    // Let the hall patrol pass before leaving the entrance.
+    for (let i = 0; i < 1494; i++) h.tick(c, 1 / 60);
+    const path = [
+      [0, 4.8],
+      [0, 5],
+      [-5, 5],
+      [-6, 2.8],
+      [-6, 7.48],
+      [-12.7, 7.48],
+      [-5, 7.48],
+      [-5, 5],
+      [0, 5],
+      [5, 5],
+      [7, 7.9],
+      [10, 7.9],
+      [7, 7.8],
+      [6, 5],
+      [0, 5],
+      [0, -5],
+      [-6, -5],
+      [-6, -7.5],
+      [-6, -1.4],
+      [-12.8, -1.55],
+      [-6, -1.4],
+      [-5, -5],
+      [0, -5],
+      [6, -5],
+      [6, -2],
+      [13.4, -2],
+      [13.35, -6.35],
+      [13.3, -7.6],
+      [5, -7.6],
+      [5, -5],
+      [0, -5],
+      [0, -11],
+      [0, -15.6],
+      [-8, -15.6],
+      [-8, -14],
+      [-8, -15.6],
+      [8, -15.6],
+      [8, -14],
+      [8, -15.6],
+      [0, -15.6],
+      [0, -17],
+    ];
+    for (const [x, z] of path) {
+      for (let i = 0; i < 300 && !h.s.result; i++) {
+        const dx = x - h.s.x,
+          dz = z - h.s.z,
+          d = Math.hypot(dx, dz);
+        if (d < 0.065) break;
+        c.dir = { x: dx / d, y: dz / d };
+        h.tick(c, 1 / 60);
+        rooms.add(h.s.room);
+      }
+      if (h.s.result === "won") break;
+      assert.ok(
+        Math.hypot(h.s.x - x, h.s.z - z) < 0.08,
+        JSON.stringify({ target: [x, z], ...h.s }),
+      );
+    }
+    assert.equal(h.s.result, "won");
+    assert.equal(rooms.size, 7);
+    assert.equal(h.s.count, stage.food.length);
+    assert.ok(h.s.stars >= 2);
+    h.dispose();
+  });
 test("a hiding spot clears alert and protects against noise", () => {
   const h = createHouse(),
     c = controls();

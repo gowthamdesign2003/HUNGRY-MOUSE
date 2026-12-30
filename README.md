@@ -1,6 +1,10 @@
 # HUNGRY MOUSE
 
-An original cartoon stealth game. Chapter 1, stage 1 **Midnight House** is the only playable level.
+Chapter 1 contains ten selectable missions in one 3D house. Choose **Play → First Steps** for a safe tutorial. Hold Up, W or the up arrow on the touch pad, or say “Up” once with voice enabled. Follow the arrows through three wedges and the gate. There are no guards or traps in this stage.
+
+![Stage selector](docs/stages.png)
+
+All stages are available immediately. **Next stage** continues after a win. **Select stage** is available from pause and results. The highest star rating per stage is stored in this browser, up to 30 stars. The missions in `game/stages.ts` introduce turns, traps, cats, dogs and human patrols before the full-house challenge in Stage 10.
 
 ![Midnight House with all seven connected areas](docs/midnight-house.png)
 
@@ -8,9 +12,9 @@ An original cartoon stealth game. Chapter 1, stage 1 **Midnight House** is the o
 
 Use Node 22 or 24 and npm. Run `npm ci`, then `npm run dev` and open http://localhost:3000 in Chrome. Microphone access requires localhost or HTTPS.
 
-Start in the central hall and collect all ten golden cheese wedges. The living room and bedroom are on the left, the kitchen and washroom on the right. Take the opening at the north end of the hall to the garden. The sign at the far end marks the exit. The map shows you in white, cheese in yellow, cover in teal and spike traps in red.
+Start in the central hall and collect the golden cheese wedges shown on the map. The living room and bedroom are on the left, the kitchen and washroom on the right. Take the opening at the north end of the hall to the garden. The sign at the far end marks the exit. The map shows you in white, cheese in yellow, cover in teal and spike traps in red.
 
-Two cats, two dogs and two people patrol the house and garden. Orange cones show their field of view. Walls and furniture block sight and movement. Step into a leafy teal circle to hide and clear the alert meter. Contact, red spikes or a full alert meter end the round. Stars reward escape, avoiding all detection including noise, and finishing within three minutes. Time alone never ends a run.
+In Stage 10, two cats, two dogs and two people patrol the house and garden. Orange cones show their field of view. Walls and furniture block sight and movement. Step into a leafy teal circle to hide and clear the alert meter. Contact, red spikes or a full alert meter end the round. Stars reward escape, avoiding all detection including noise, and finishing within three minutes. Time alone never ends a run.
 
 | Action | Keyboard | Touch | Voice |
 | --- | --- | --- | --- |
@@ -44,7 +48,7 @@ npm start -- -H 127.0.0.1 -p 3018
 npm run smoke
 ```
 
-Tests cover a complete two-star route through all seven areas, wall collision, sight occlusion, noise, hiding, contact, traps, voice movement, scoring and template matching. The browser smoke test checks the menu, pickup, pause, mic setup with a simulated device, portrait resize, retry and menu return.
+Tests cover a successful route in every stage, including all seven areas in Stage 10, wall collision, sight occlusion, noise, hiding, contact, traps, voice movement, scoring and template matching. The browser smoke test checks the menu, pickup, pause, mic setup with a simulated device, portrait resize, retry and menu return.
 
 ### Voice regression test
 
@@ -65,4 +69,4 @@ In a Python virtual environment install `pip install -r ml/requirements.txt` and
 
 ## Roadmap pending approval
 
-Plan six chapters of ten stages each. Extract the house definition into a chapter registry with per-stage geometry, artwork, routes and star targets before adding stage 2. Later work includes progress storage, additional enemy behaviors and voice evaluation. The Chrome manifest and 192/512 icons are present. Verify installation on HTTPS and add versioned offline caching and update handling in the PWA phase. Offline play is not implemented.
+Plan six chapters of ten stages each. The first chapter is playable. Later chapters could introduce new geometry, artwork, routes and enemy behaviors. The Chrome manifest and 192/512 icons are present. Verify installation on HTTPS and add versioned offline caching and update handling in the PWA phase. Offline play is not implemented.

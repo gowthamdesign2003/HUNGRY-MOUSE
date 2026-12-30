@@ -1,3 +1,4 @@
+import { stages, type Level } from "./stages";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { useEffect, useRef, useState } from "react";
@@ -6,13 +7,13 @@ import { character, interior, wall, wedge } from "./models";
 import {
   createHouse,
   ready,
-  food,
   walls,
   sight,
   type Controls,
   type Status,
 } from "./house";
 type Props = {
+  level: Level;
   input: Controls;
   report: (s: Status) => void;
   zoom: number;
@@ -30,12 +31,13 @@ function glow() {
   ctx.fillRect(0, 0, 64, 64);
   return new T.CanvasTexture(canvas);
 }
-function build() {
-  const sim = createHouse(),
+function build(level: Level) {
+  const { food, traps } = level;
+  const sim = createHouse(level),
     root = new T.Group();
   const mouse = character("mouse"),
     panels = walls.map(wall);
-  root.add(interior(), ...panels, mouse.group);
+  root.add(interior(traps, level === stages[0]), ...panels, mouse.group);
   const tex = glow();
   const treats = food.map(([x, z]) => {
     const item = wedge(),
@@ -173,7 +175,7 @@ function build() {
     },
   };
 }
-function House({ input, report, zoom }: Props) {
+function House({ level, input, report, zoom }: Props) {
   const [world, setWorld] = useState<ReturnType<typeof build>>();
   const frame = useRef(0);
   const slow = useRef(0);
@@ -182,7 +184,7 @@ function House({ input, report, zoom }: Props) {
       stage: ReturnType<typeof build> | undefined;
     ready().then(() => {
       if (live) {
-        stage = build();
+        stage = build(level);
         setWorld(stage);
       }
     });
@@ -190,7 +192,7 @@ function House({ input, report, zoom }: Props) {
       live = false;
       stage?.dispose();
     };
-  }, []);
+  }, [level]);
   useFrame(({ camera, gl, setDpr }, dt) => {
     if (world) {
       if (

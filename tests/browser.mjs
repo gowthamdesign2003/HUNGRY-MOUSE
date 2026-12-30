@@ -27,6 +27,22 @@ try {
   await click("How to play");
   await click("Close");
   await click("Play");
+  assert.equal(await page.locator(".stage-card").count(), 10);
+  if (process.env.CAPTURE) {
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: "stages-test.png" });
+  }
+  await click("Stage 1 First Steps");
+  await page.locator(".loading").waitFor({ state: "hidden" });
+  await page.keyboard.down("ArrowUp");
+  await page.getByText("Cheese secured!").waitFor();
+  await page.keyboard.up("ArrowUp");
+  await click("Next stage");
+  await page.getByText("2 · Bedroom Break").waitFor();
+  await click("Pause");
+  await click("Select stage");
+  await page.getByText("3/30").waitFor();
+  await click("Stage 10 Midnight House");
   await page.locator("canvas").waitFor();
   await page.locator(".loading").waitFor({ state: "hidden" });
   await page.waitForTimeout(1500);

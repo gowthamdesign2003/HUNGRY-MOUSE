@@ -26,9 +26,10 @@ try {
   await click("My voice");
   await click("Turn voice on");
   await click("Play");
+  await click("Stage 1 First Steps");
   await page.getByRole("button", { name: "Disable voice" }).waitFor();
   await page.evaluate(() => window.speak(6));
-  await page.getByText("1 / 10").waitFor({ timeout: 20000 });
+  await page.getByText("1 / 3").waitFor({ timeout: 20000 });
   await click("Pause");
   await click("Menu");
   await click("Voice on");

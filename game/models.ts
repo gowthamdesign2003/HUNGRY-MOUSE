@@ -1,7 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { fixtures, hides, traps, type Rect } from "./house";
+import { fixtures, hides, type Pair, type Rect } from "./house";
 const cream = "#fff0c3",
   oak = "#ad5430",
   gold = "#ffb948",
@@ -96,7 +96,7 @@ function batch(staticProps = false) {
   };
   return { box, orb, pot, add, finish, cells };
 }
-export function interior() {
+export function interior(traps: Pair[], tutorial: boolean) {
   const { box, orb, pot, add, finish, cells } = batch(true);
   const plank = ["#d78a52", "#eaa767", "#e69a5a", "#dc9056"];
   // The roofless house sits in a small moonlit orchard.
@@ -367,6 +367,18 @@ export function interior() {
           0.29,
         );
   }
+  if (tutorial)
+    for (let z = 5.95; z > -16; z -= 1.25) {
+      if ([4.8, -2, -9].some((center) => Math.abs(center - z) < 0.65)) continue;
+      for (const side of [-1, 1])
+        add(
+          new T.BoxGeometry(0.47, 0.04, 0.12).rotateY(-side * 0.6),
+          "#fff694",
+          side * 0.16,
+          0.115,
+          z,
+        );
+    }
   for (const [x, z] of traps) {
     box("#a72434", x, 0.089, z, 1.22, 0.16, 1.26, 0.07);
     for (const i of [-1, 0, 1])

@@ -20,6 +20,8 @@ import {
   Plus,
   Minus,
 } from "lucide-react";
+import Selector from "./selector";
+import { stages } from "../game/stages";
 import dynamic from "next/dynamic";
 import type { Controls, Status } from "../game/house";
 const Stage = dynamic(() => import("../game/scene"), { ssr: false });
@@ -97,6 +99,19 @@ export default function Home() {
     notify("Voice profile deleted.");
   }
 
+  const [selecting, select] = useState(false),
+    [index, pick] = useState(0);
+  const level = stages[index],
+    goal = level.food.length;
+  const [scores, score] = useState<number[]>(() => stages.map(() => 0));
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("hm.stars") || "[]");
+      score(
+        stages.map((_, i) => ([1, 2, 3].includes(saved?.[i]) ? saved[i] : 0)),
+      );
+    } catch {}
+  }, []);
   const [round, start] = useState(0),
     [paused, pause] = useState(false),
     [help, show] = useState(false),
@@ -105,6 +120,15 @@ export default function Home() {
     [mic, record] = useState(-1),
     [word, say] = useState(""),
     [ready, loaded] = useState(false);
+  useEffect(() => {
+    if (hud.result !== "won" || hud.stars <= scores[index]) return;
+    const next = scores.slice();
+    next[index] = hud.stars;
+    score(next);
+    try {
+      localStorage.setItem("hm.stars", JSON.stringify(next));
+    } catch {}
+  }, [hud.result, hud.stars, index, scores]);
   const [zoom, focus] = useState(11);
   const audio = useRef<AudioContext | null>(null),
     listener = useRef<Session | null>(null),
@@ -158,7 +182,10 @@ export default function Home() {
     say("");
     stop();
   }
-  function play(home = false) {
+  function play(home = false, stage = index) {
+    select(false);
+    pick(stage);
+    focus(11);
     tone();
     stop();
     set(blank);
@@ -351,7 +378,13 @@ export default function Home() {
     settings || help || calibrating || mic === -2 || paused || hud.result;
   return (
     <main>
-      {!round ? (
+      {selecting ? (
+        <Selector
+          scores={scores}
+          back={() => select(false)}
+          choose={(i) => play(false, i)}
+        />
+      ) : !round ? (
         <section className="menu">
           <div className="toolbar">
             {sound}
@@ -391,7 +424,13 @@ export default function Home() {
               <b>✦</b>
               <b>✦</b>
             </h1>
-            <button className="gold" onClick={() => play()}>
+            <button
+              className="gold"
+              onClick={() => {
+                tone();
+                select(true);
+              }}
+            >
               <Play fill="currentColor" />
               Play
             </button>
@@ -419,6 +458,7 @@ export default function Home() {
             }
           >
             <Stage
+              level={level}
               frozen={frozen && ready}
               key={round}
               input={control.current}
@@ -430,7 +470,7 @@ export default function Home() {
             />
           </div>
           <div className="atlas">
-            <MapView hud={hud} />
+            <MapView level={level} hud={hud} />
             <div>{hud.room}</div>
           </div>
           <div className="zoom">
@@ -453,7 +493,7 @@ export default function Home() {
           <div className="hud">
             <div className="pill">
               <i className="cheese" />
-              {hud.count} / 10
+              {hud.count} / {goal}
             </div>
             <div className="pill">
               <Timer />
@@ -463,9 +503,9 @@ export default function Home() {
               {mic === 6 ? (
                 <span className="recognized">{word || "Say a direction"}</span>
               ) : (
-                "Midnight House"
+                `${index + 1} · ${level.name}`
               )}
-              {(hud.alert > 0 || hud.hidden || hud.count === 10) && (
+              {(hud.alert > 0 || hud.hidden || hud.count === goal) && (
                 <div className="notice">
                   {hud.alert ? (
                     <strong>Alert {hud.alert}%</strong>
@@ -492,6 +532,19 @@ export default function Home() {
               <Pause fill="currentColor" />
             </button>
           </div>
+          {ready && !frozen && (index === 0 || hud.time < 6) && (
+            <div className="stage-tip" role="status">
+              {index !== 0
+                ? level.tip
+                : hud.count === goal
+                  ? "Keep going ↑ through the garden gate!"
+                  : hud.count > 0
+                    ? "Nice! Follow the arrows ↑ to collect the rest."
+                    : mic === 6
+                      ? "Say “Up” to collect cheese. Say “Stop” to pause movement."
+                      : "Hold ↑ or W to collect cheese. No guards or traps."}
+            </div>
+          )}
           <div className="pad">
             {["Up", "Right", "Down", "Left", "Run"].map((d, i) => (
               <button
@@ -592,9 +645,9 @@ export default function Home() {
                 </button>
                 <h2>How to play</h2>
                 <p>
-                  Collect 10 glowing wedges across the house and garden. Escape
-                  through the garden gate at the top of the map. Scroll or use +
-                  and − to zoom.
+                  Collect every glowing wedge marked on the map. Escape through
+                  the garden gate at the top of the map. Scroll or use + and −
+                  to zoom.
                 </p>
                 <p>
                   Move with WASD, arrow keys or touch. Hold Shift or the
@@ -702,7 +755,7 @@ export default function Home() {
                       ))}
                     </div>
                     <p>
-                      {hud.count}/10 collected · {hud.time}s ·{" "}
+                      {hud.count}/{goal} collected · {hud.time}s ·{" "}
                       {hud.spotted ? "Detected" : "Undetected"}
                     </p>
                   </>
@@ -712,6 +765,23 @@ export default function Home() {
                     Resume
                   </button>
                 )}
+                {hud.result === "won" && index < stages.length - 1 && (
+                  <button
+                    className="gold"
+                    onClick={() => play(false, index + 1)}
+                  >
+                    Next stage
+                  </button>
+                )}
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    play(true);
+                    select(true);
+                  }}
+                >
+                  Select stage
+                </button>
                 <div className="flex gap-3">
                   <button
                     className="orb"

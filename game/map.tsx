@@ -1,5 +1,7 @@
-import { walls, food, traps, hides, type Status } from "./house";
-export default function MapView({ hud }: { hud: Status }) {
+import type { Level } from "./stages";
+import { walls, hides, type Status } from "./house";
+export default function MapView({ hud, level }: { hud: Status; level: Level }) {
+  const { food, traps } = level;
   return (
     <svg aria-label="House map" viewBox="-16 -19 32 30">
       <rect x="-15" y="-18" width="30" height="8" fill="#22655c" />
@@ -8,7 +10,7 @@ export default function MapView({ hud }: { hud: Status }) {
         y="-18"
         width="3"
         height="1.5"
-        fill={hud.count === 10 ? "#80ff64" : "#eee"}
+        fill={hud.count === food.length ? "#80ff64" : "#eee"}
       />
       {walls.map(([x, z, w, d], i) => (
         <rect
