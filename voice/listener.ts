@@ -1,3 +1,4 @@
+import { capture } from "./capture";
 export const commands = ["Up", "Down", "Left", "Right", "Stop", "Run"] as const;
 export type Command = (typeof commands)[number];
 export type Classifier = (sample: number[]) => Promise<Command | undefined>;
@@ -25,31 +26,50 @@ export function match(x: number[], templates: number[][]) {
 // Compare speech so far with the beginnings of saved words at several
 // speaking rates. A close race waits for more audio or the full-word matcher.
 export function prefixMatch(sample: number[][], templates: number[][]) {
-  if (sample.length < 9 || templates.length !== commands.length) return;
+  if (sample.length < 7 || templates.length !== commands.length) return;
   const scores = templates
     .map((t, i) => {
       let best = Infinity;
-      for (let length = 6; length <= 32; length += 2) {
-        let cost = 0;
-        for (let j = 0; j < 12; j++) {
-          const frame = sample[Math.floor((j * sample.length) / 12)];
-          const offset = 32 * Math.floor((j * length) / 12);
-          for (let b = 0; b < 32; b++) cost += (frame[b] - t[offset + b]) ** 2;
-          if (cost >= best) break;
+      // Allow a few frames of variation at onset (breath or a soft consonant).
+      for (let shift = -2; shift <= 4; shift += 2) {
+        const trim = Math.max(0, -shift),
+          skip = Math.max(0, shift);
+        for (
+          let length = 6;
+          length <= Math.min(32 - skip, sample.length * 2);
+          length += 2
+        ) {
+          let cost = 0;
+          for (let j = 0; j < 12; j++) {
+            const frame =
+              sample[trim + Math.floor((j * (sample.length - trim)) / 12)];
+            const offset = 32 * (skip + Math.floor((j * length) / 12));
+            for (let b = 0; b < 32; b++)
+              cost += (frame[b] - t[offset + b]) ** 2;
+            if (cost >= best) break;
+          }
+          best = Math.min(best, cost);
         }
-        best = Math.min(best, cost);
       }
       return { word: commands[i], cost: best / 12 };
     })
     .sort((a, b) => a.cost - b.cost);
   const first = scores[0];
+  // Right and Run share the initial R. Require a distinctive vowel before
+  // arming sprint, especially when only a short prefix is available.
+  // A low, sustained onset alone is weak evidence for Left.
+  if (first.word === "Left" && first.cost > 0.115 && sample.length < 20) return;
+  if (first.word === "Run" && first.cost > (sample.length < 18 ? 0.045 : 0.1))
+    return;
   if (
-    first.cost < 0.22 &&
-    first.cost < scores[1].cost * (first.word === "Stop" ? 0.78 : 0.64)
+    (first.word === "Stop" || sample.length >= 12) &&
+    first.cost < (first.word === "Stop" ? 0.26 : 0.15) &&
+    first.cost < scores[1].cost * (first.word === "Stop" ? 0.8 : 0.72)
   )
     return first.word;
 }
 export type Session = {
+  invalidate: () => void;
   close: () => void;
   manual: () => void;
   confirm: () => void;
@@ -63,6 +83,7 @@ export async function listen(
   profile?: number[][],
   onLearn?: (samples: number[][]) => void,
   review?: (ready: boolean) => void,
+  interrupted?: () => void,
 ): Promise<Session> {
   if (!navigator.mediaDevices?.getUserMedia)
     throw new Error(
@@ -70,54 +91,53 @@ export async function listen(
     );
   // Start audio from the button gesture before the permission dialog can take focus.
   const ctx = new AudioContext({ latencyHint: "interactive" });
+  const options = {
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: false,
+    },
+  };
   let stream: MediaStream | undefined;
-  const close = () => {
+  let closed = false;
+  function close() {
+    closed = true;
     stream?.getTracks().forEach((t) => t.stop());
     void ctx.close();
-  };
+  }
   try {
     void ctx.resume().catch(() => {});
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: false,
-      },
-    });
-    const source = ctx.createMediaStreamSource(stream);
+    stream = await navigator.mediaDevices.getUserMedia(options);
+    let source = ctx.createMediaStreamSource(stream);
     const fft = ctx.createAnalyser();
-    fft.fftSize = 2 ** Math.round(Math.log2(ctx.sampleRate * 0.032));
-    fft.smoothingTimeConstant = 0;
+    const mic = capture(ctx, fft);
     source.connect(fft);
     const silent = ctx.createGain();
     silent.gain.value = 0;
     fft.connect(silent).connect(ctx.destination);
-    const wave = new Float32Array(fft.fftSize),
-      freq = new Float32Array(fft.frequencyBinCount);
-    const bin = fft.fftSize / ctx.sampleRate;
-    const templates: number[][] = profile ?? [];
-    const warmup: number[] = [];
-    // Keep the same FFT window and normalized templates for saved profiles.
-    const pollMs = 10;
-    const endSilenceMs = 80;
-    const maxFrames = 1500 / pollMs;
-    const warmupFrames = 400 / pollMs;
-    let floor = 0.0003,
-      frames: { rms: number; bands: number[] }[] = [],
-      silence = 0,
-      closed = false,
+    const templates = profile?.slice() ?? [];
+    let floor = 0.00015,
+      peak = 0,
+      lastVoice = 0,
+      lastPoll = 0,
       until = 0,
-      manualEnd = 0,
-      last = performance.now();
+      manualEnd = 0;
+    let frames: { rms: number; bands: number[] }[] = [];
+    let revision = 0;
     let candidate: Command | undefined;
-    let dispatched = false;
+    let dispatched: Command | undefined;
+    let started = 0;
     const reset = () => {
       candidate = undefined;
-      dispatched = false;
+      dispatched = undefined;
       frames = [];
-      silence = 0;
+      peak = 0;
       manualEnd = 0;
-      last = performance.now();
+    };
+    const invalidate = () => {
+      revision++;
+      reset();
+      until = performance.now() + 45;
     };
     let pending: number[] | undefined;
     const waiting = () => !classify && templates.length < commands.length;
@@ -140,142 +160,190 @@ export async function listen(
       review?.(false);
       void ctx.resume();
       reset();
-      until = last + 100;
-      manualEnd = last + 1600;
+      until = performance.now() + 80;
+      manualEnd = until + 1520;
       hint("Recording now · say the word once");
     };
-    const timer = setInterval(() => {
-      fft.getFloatTimeDomainData(wave);
-      const rms = Math.sqrt(wave.reduce((s, v) => s + v * v, 0) / wave.length);
-      level(rms);
-      const now = performance.now();
-      if (ctx.state !== "running") {
-        hint("Audio paused. Tap Record word to resume.");
-        return;
+    let offline = false,
+      reconnecting = false,
+      retryAt = 0;
+    function recover(now: number) {
+      if (!offline) {
+        offline = true;
+        invalidate();
+        level(0);
+        interrupted?.();
+        hint("Audio paused. Reconnecting…");
       }
-      if (warmup.length < warmupFrames && !manualEnd) {
-        warmup.push(rms);
-        if (warmup.length === warmupFrames) {
-          floor = Math.max(
-            0.0001,
-            warmup.sort((a, b) => a - b)[warmupFrames / 2 - 1],
-          );
-          progress(classify ? 6 : templates.length);
-          prompt();
-        }
-        return;
-      }
-      if (waiting() && !manualEnd) return;
-      if (now < until) return;
-      const gate = Math.max(0.00045, floor * 2.4);
-      if (manualEnd || rms > gate) {
-        if (!frames.length && !manualEnd) hint("Hearing you…");
-        silence = 0;
-        fft.getFloatFrequencyData(freq);
-        const peak = Math.max(...freq);
-        const bands = Array.from({ length: 32 }, (_, i) => {
-          const low = Math.round((62.5 + i * 187.5) * bin),
-            high = Math.round((62.5 + (i + 1) * 187.5) * bin);
-          return (
-            Math.max(0, 45 + Math.max(...freq.subarray(low, high)) - peak) || 0
-          );
+      if (now < retryAt || reconnecting) return;
+      retryAt = now + 600;
+      if (ctx.state !== "running") void ctx.resume().catch(() => {});
+      if (stream?.getAudioTracks()[0]?.readyState === "live") return;
+      reconnecting = true;
+      void navigator.mediaDevices
+        .getUserMedia(options)
+        .then((next) => {
+          if (closed) {
+            next.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          const replacement = ctx.createMediaStreamSource(next);
+          source.disconnect();
+          stream = next;
+          source = replacement;
+          source.connect(fft);
+        })
+        .catch((e) => {
+          if (closed) return;
+          retryAt =
+            performance.now() + (e.name === "NotAllowedError" ? 30000 : 1500);
+          hint("Audio paused. Check microphone access.");
+        })
+        .finally(() => {
+          reconnecting = false;
         });
-        const norm = Math.hypot(...bands) || 1;
-        frames.push({ rms, bands: bands.map((v) => v / norm) });
+    }
+    function sample(min: number) {
+      return frames.filter((f) => f.rms >= min).map((f) => f.bands);
+    }
+    // Track the quiet end of recent input even when a fan keeps the
+    // initial gate open. Only update during long, nearly level sounds.
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const track = stream?.getAudioTracks()[0];
+      if (
+        ctx.state !== "running" ||
+        track?.readyState !== "live" ||
+        track.muted
+      ) {
+        recover(now);
+        return;
+      }
+      if (offline) {
+        offline = false;
+        invalidate();
+        prompt();
+      }
+      if (lastPoll && now - lastPoll > 180 && !manualEnd) {
+        invalidate();
+        interrupted?.();
+      }
+      lastPoll = now;
+      const { rms, recent } = mic.energy();
+      level(rms);
+      const gate = Math.max(0.00025, floor * 2.1);
+      const active = recent > Math.max(gate, peak * 0.035);
+      if (!frames.length && !manualEnd) {
+        // Slowly follow the background without learning a loud word as noise.
+        floor = Math.max(0.00007, floor * 0.96 + 0.04 * Math.min(recent, gate));
+      }
+      if ((waiting() && !manualEnd) || now < until) return;
+      if (manualEnd || active) {
+        if (!frames.length) {
+          revision++;
+          started = now;
+        }
+        lastVoice = now;
+        peak = Math.max(peak, rms);
+        frames.push({ rms, bands: mic.spectrum() });
+        if (!manualEnd && frames.length === 40) {
+          const low = frames.map((f) => f.rms).sort((a, b) => a - b)[5];
+          if (low > peak * 0.45) floor = Math.max(floor, low);
+        }
         if (
           !manualEnd &&
           !classify &&
           !dispatched &&
-          frames.length >= 10 &&
+          frames.length >= 8 &&
           frames.length % 2 === 0
         ) {
-          const cutoff = Math.max(
-            gate,
-            0.06 * Math.max(...frames.map((f) => f.rms)),
-          );
-          const word = prefixMatch(
-            frames.filter((f) => f.rms >= cutoff).map((f) => f.bands),
-            templates,
-          );
+          const speech = sample(Math.max(gate, peak * 0.06));
+          let word = prefixMatch(speech, templates);
+          // A soft lead-in can mask the true onset. Retry only after a
+          // distinct jump in energy. A sliding vowel alone can turn Right
+          // into Down once the initial consonant leaves the window.
+          if (!word && speech.length >= 20) {
+            const onset = frames.findIndex(
+              (frame, i) =>
+                i >= 8 &&
+                frame.rms >= peak * 0.5 &&
+                frame.rms > frames[i - 2].rms * 2,
+            );
+            if (onset >= 0)
+              word = prefixMatch(
+                frames.slice(onset).map((f) => f.bands),
+                templates,
+              );
+          }
           if (word && candidate === word) {
-            dispatched = true;
+            dispatched = word;
             onWord(word);
           }
           candidate = word;
-        }
-      } else {
-        silence++;
-        if (!frames.length)
-          floor = Math.max(0.0001, 0.985 * floor + 0.015 * rms);
-        if (!frames.length && now - last > 3600) {
-          hint(
-            rms < 0.00002
-              ? "No signal. Check your input device and mute switch."
-              : "Try Record word and speak closer to the mic.",
-          );
-          last = now;
         }
       }
       if (
         manualEnd
           ? now < manualEnd
           : !frames.length ||
-            (silence * pollMs < endSilenceMs && frames.length < maxFrames)
+            (now - lastVoice <
+              (dispatched === "Stop" && now - started < 350 ? 120 : 55) &&
+              frames.length < 150)
       )
         return;
       if (dispatched) {
         reset();
         return;
       }
-      const peak = Math.max(...frames.map((f) => f.rms));
-      const min = Math.max(0.00008, peak * 0.06, manualEnd ? 0 : gate);
-      const sample = frames.filter((f) => f.rms >= min).map((f) => f.bands);
       const recording = !!manualEnd;
-      const sustained = !manualEnd && frames.length >= maxFrames;
+      const sustained = !recording && frames.length >= 150;
+      const audio = sample(
+        Math.max(0.00008, peak * 0.06, recording ? 0 : gate),
+      );
+      const quiet = peak < Math.max(0.00015, floor * 1.5);
       if (sustained)
         floor = Math.max(
           floor,
-          frames.map((f) => f.rms).sort((a, b) => a - b)[
-            Math.floor(maxFrames / 3)
-          ],
+          frames.map((f) => f.rms).sort((a, b) => a - b)[45],
         );
       reset();
-      if (
-        sustained ||
-        sample.length * pollMs < 50 ||
-        (recording && peak < Math.max(0.00015, floor * 1.5))
-      ) {
-        hint(
-          sustained
-            ? "Too much background noise. Try Record word."
-            : recording
-              ? "Too quiet or short. Tap Record word to retry."
-              : "Too quiet or short. Say it again.",
-        );
+      if (sustained || audio.length < 5 || quiet) {
+        if (recording) hint("Too quiet or short. Tap Record word to retry.");
         return;
       }
-      const x = features(sample);
-
-      hint("Listening…");
-      if (classify)
-        void classify(x).then((c) => {
-          if (c && !closed) onWord(c);
-        });
-      else if (waiting()) {
+      const x = features(audio);
+      if (classify) {
+        const token = revision;
+        void classify(x)
+          .then((c) => {
+            if (
+              c &&
+              !closed &&
+              revision === token &&
+              performance.now() - now < 160
+            )
+              onWord(c);
+          })
+          .catch(() => {
+            if (!closed && token === revision) hint("Try again");
+          });
+      } else if (waiting()) {
         pending = x;
         review?.(true);
         hint("Recorded. Keep this take or try again.");
       } else {
         const c = match(x, templates);
         if (c) onWord(c);
-        else hint("Try again");
+        else if (audio.length >= 12) hint("Try again");
       }
-    }, pollMs);
+    }, 10);
+    progress(classify ? 6 : templates.length);
+    prompt();
     return {
       manual,
       confirm,
+      invalidate,
       close: () => {
-        closed = true;
         clearInterval(timer);
         close();
         level(0);

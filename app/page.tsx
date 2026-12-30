@@ -183,6 +183,7 @@ export default function Home() {
     stop();
   }
   function play(home = false, stage = index) {
+    listener.current?.invalidate();
     select(false);
     pick(stage);
     focus(11);
@@ -199,7 +200,20 @@ export default function Home() {
   function command(c: Command) {
     const input = control.current;
     if (input.paused) return;
+    const tag = "heard:" + c;
+    performance.clearMarks(tag);
+    const detected = performance.mark(tag).startTime;
     say(c);
+    // Repeating an active command must not restart movement. A collision
+    // clears input.voice, so the same direction is valid again after a wall.
+    if (input.voice && (c === "Run" ? input.run : input.dir === vectors[c]))
+      return;
+    if (c === "Stop" && !input.run && !input.dir.x && !input.dir.y) return;
+    input.onVoiceStep = () => {
+      const name = "voice:" + c;
+      performance.clearMeasures(name);
+      performance.measure(name, { start: detected });
+    };
     if (c === "Stop") {
       stop();
       return;
@@ -224,7 +238,9 @@ export default function Home() {
     const id = ++generation.current;
     try {
       const release = await listen(
-        command,
+        (c) => {
+          if (id === generation.current) command(c);
+        },
         (n) => {
           if (id !== generation.current) return;
           control.current.noise = n;
@@ -245,7 +261,11 @@ export default function Home() {
           if (id === generation.current) {
             feedback(message);
             if (message === "Try again") say(message);
-            if (message.startsWith("Audio paused")) setListening(true);
+            if (message.startsWith("Audio paused")) {
+              setListening(true);
+              say(message);
+            }
+            if (message === "Listening…") say("");
           }
         },
         undefined,
@@ -269,6 +289,9 @@ export default function Home() {
         },
         (ready) => {
           if (id === generation.current) review(ready);
+        },
+        () => {
+          if (id === generation.current) cancelVoice();
         },
       );
       if (id === generation.current) listener.current = release;
@@ -300,6 +323,7 @@ export default function Home() {
     if (hud.count) tone(640 + hud.count * 36);
   }, [hud.count]);
   useEffect(() => {
+    listener.current?.invalidate();
     control.current.paused = frozen;
     if (frozen) stop();
   }, [frozen]);
@@ -319,6 +343,7 @@ export default function Home() {
       if (!name && e.key !== "Shift") return;
       e.preventDefault();
       if (control.current.paused) return;
+      listener.current?.invalidate();
       cancelVoice();
       const active = held.current;
       if (e.type === "keydown") active.add(e.code);
@@ -552,6 +577,7 @@ export default function Home() {
                 key={d}
                 aria-label={d}
                 onPointerDown={(e) => {
+                  listener.current?.invalidate();
                   cancelVoice();
                   e.currentTarget.setPointerCapture(e.pointerId);
                   if (i === 4) control.current.run = true;

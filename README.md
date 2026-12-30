@@ -39,7 +39,7 @@ In Stage 10, two cats, two dogs and two people patrol the house and garden. Oran
 
 On the home screen choose **Voice setup → Start training**, allow microphone access and wait for the first prompt. Tap **Record word**, say the word once within 1.5 seconds, then choose **Record again** or **Next**. Only the sixth confirmation, **Save voice**, saves the profile. During play choose **Finish** for session-only training. After training, close the panel and press **Play**. The mic turns off between training and play. After a page reload, select **My voice → Turn voice on** before playing, or tap the in-game mic. Use the home screen voice panel to retrain or delete the saved profile. Training during play without a saved profile lasts for this page session only.
 
-Watch the input meter. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Say a direction once to move continuously. Turn with another direction, or say Stop to halt and clear sprint. A wall also ends movement. Run can be spoken before or during movement. The listener compares partial speech with the six saved patterns every 20 ms after its first 100 ms of input. Two confident matches can trigger movement while you are speaking. Ambiguous words use full-word matching. For manual override use the keys or tap a direction. Toggle the in-game mic to switch between voice and manual play. Running close to guards and loud sounds while the mic is active can raise alert even outside their sight cones.
+Watch the input meter. If the meter stays empty, check the selected microphone, hardware mute and browser permissions. Speak clearly in a quiet room. Say a direction once to move continuously. Turn with another direction, or say Stop to halt and clear sprint. A wall also ends movement. Run can be spoken before or during movement. Leave a small gap between words. The listener checks energy every 10 ms and compares partial speech against the six saved patterns every 20 ms. Two confident matches can trigger movement while you are speaking. Stop gets an earlier decision window. Repeating the same direction keeps the current movement. Interrupted audio cancels voice movement and the listener tries to reconnect. Browser permission or a hardware mute may still require manual attention. Ambiguous words use full-word matching. For manual override use the keys or tap a direction. Toggle the in-game mic to switch between voice and manual play. Running close to guards and loud sounds while the mic is active can raise alert even outside their sight cones.
 
 ## Implementation
 
@@ -49,7 +49,7 @@ Watch the input meter. If the meter stays empty, check the selected microphone, 
 - `game/house.ts` handles the physics world, patrols, sight tests, continuous voice movement and scoring. Rapier WASM moves a kinematic ball against solid 3D colliders in steps of at most 1/60 second. Movement stays on a single floor. Patrols follow predefined routes.
 - `game/models.ts` builds original meshes and articulated characters. `game/scene.tsx` handles animation, shadows, camera tracking, guard cones and pickups. `game/map.tsx` projects the same layout into a HUD map.
 - Static furnishings are merged in spatial groups so off-camera geometry can be culled. Rendering caps pixel ratio at 1.35 and reduces it on slow frames. Shadow updates run every third frame at normal quality and paused scenes render on demand. These are design choices for lightweight laptops. Run `CAPTURE=1 npm run smoke` to measure a short opening-view sample and save local screenshots. This is not a sustained battery or thermal benchmark.
-- `voice/listener.ts` uses local Web Audio analysis and template matching. Home screen training stores six spectral templates in localStorage for this browser and origin. If storage is unavailable, calibration only lasts for this session. No recordings, external speech services, accounts or paid APIs. This prototype can miss words or confuse similar sounds. The mic is still active during pause until disconnected. Real speech accuracy has not been measured.
+- `voice/listener.ts` uses local Web Audio analysis and template matching. Home screen training stores six spectral templates in localStorage for this browser and origin. If storage is unavailable, calibration only lasts for this session. No recordings, external speech services, accounts or paid APIs. This prototype can miss words or confuse similar sounds. The mic is still active during pause until disconnected. The recording tests below cover a small number of human samples. Live performance depends on voice, microphone and ambient noise.
 - Original AI-generated menu artwork, HUD atlas and derived icons are in `public/`. Sound effects are synthesized locally. Lilita One and Fredoka are self-hosted through Fontsource (OFL). Lucide provides controls under its ISC license.
 
 ## Verification
@@ -75,6 +75,23 @@ node tests/voice.mjs /tmp/hmvoice.wav
 node tests/voice.mjs /tmp/hmvoice.wav --directions
 node tests/profile.mjs /tmp/hmvoice.wav
 ```
+
+### Recorded human speech
+
+Download and extract [TensorFlow Mini Speech Commands](https://storage.googleapis.com/download.tensorflow.org/data/mini_speech_commands.zip) locally and save [En-us-run.ogg](https://commons.wikimedia.org/wiki/File:En-us-run.ogg) separately. No dataset files need to be committed. With Chromium installed and the game running, supply both paths.
+
+```sh
+node tests/recordings.mjs /path/to/mini_speech_commands /path/to/En-us-run.ogg commands
+node tests/recordings.mjs /path/to/mini_speech_commands /path/to/En-us-run.ogg stage
+```
+
+The test sends decoded audio through a Web Audio microphone stream. For five words it trains on the first available take from speaker 3c257192 and tests two other takes. The dataset lacks Run, so Run replays the same separate human recording during training and testing. The commands test includes quiet, closely spaced turns, repeated commands and a stopped microphone track. The Sugar Bakery test times voice turns from the visible minimap and requires a win with the cat active. No movement keys, touch controls or game-state writes are used.
+
+The browser reports `heard:Word` at detection and `voice:Word` for elapsed milliseconds from detection to the first physics step processing a changed input. The latter excludes speaking time, microphone buffering, recognition and display latency. The test also logs scheduled clip onsets for a separate estimate of recognition time. Results on these development clips do not estimate accuracy across speakers or hardware.
+
+#### Local Chromium verification
+
+Two 29-command runs and a five-command Sugar Bakery win produced 63 correct detections from 63 playback events, including 24 Stops. Those events reuse the same small development set. The 53 control changes reached physics in 7.7 ms at the median, 15.5 ms at the 95th percentile and 16.1 ms at worst. Repeated commands and Stops while already stationary require no control change. Estimated onset to detection took 156 ms at the median and 316 ms at the 95th percentile. Stop took 95 ms at the median. An ambiguous Right took 625 ms. Live hardware and other speakers remain unverified.
 
 ## Optional CNN development
 

@@ -8,6 +8,7 @@ export type Controls = {
   paused: boolean;
   run: boolean;
   voice?: boolean;
+  onVoiceStep?: () => void;
 };
 export type Status = {
   count: number;
@@ -148,6 +149,8 @@ export function createHouse(level = stages[9]) {
         c.run = false;
       }
     }
+    c.onVoiceStep?.();
+    c.onVoiceStep = undefined;
     const p: Pair = [s.x, s.z];
     s.room = roomAt(p);
     s.hidden = hides.some((h) => dist(p, h) < 0.94);
